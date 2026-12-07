@@ -9,6 +9,7 @@ from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 from cme_bulletin.calendar import business_days_between
+from cme_bulletin.macro_events import EVENTS
 from options_math.levels import Strike, expiry_levels
 
 CATALOG = spark.conf.get("catalog")  # noqa: F821
@@ -109,7 +110,7 @@ OUTCOME_SCHEMA = (
     "put_wall DOUBLE, call_wall DOUBLE, gamma_flip DOUBLE, settle DOUBLE, move DOUBLE, "
     "move_sd DOUBLE, in_1sd BOOLEAN, in_2sd BOOLEAN, inside_walls BOOLEAN, "
     "forward_error DOUBLE, max_pain_error DOUBLE, max_pain_closer BOOLEAN, "
-    "positive_gamma BOOLEAN"
+    "positive_gamma BOOLEAN, macro_event_count INT, macro_events STRING"
 )
 OUTCOME_COLUMNS = [c.split()[0] for c in OUTCOME_SCHEMA.split(", ")]
 LEVEL_INPUTS = ["sd1_low", "sd1_high", "sd2_low", "sd2_high", "put_wall", "call_wall",
@@ -120,6 +121,7 @@ def _outcomes(pdf):
     """applyInPandas: score each set of levels against its expiry settlement."""
     import pandas as pd
 
+    from cme_bulletin.macro_events import events_in_window
     from options_math.backtest import evaluate
 
     clean = pdf.astype(object).where(pdf.notna(), None)
@@ -132,7 +134,13 @@ def _outcomes(pdf):
             settle=r["settle"],
             **{k: r[k] for k in LEVEL_INPUTS},
         )
-        rows.append(r | scored)
+        # Releases priced into a settlement between the levels and the expiry.
+        events = events_in_window(r["trade_date"], r["expiry"])
+        news = {
+            "macro_event_count": len(events),
+            "macro_events": ", ".join(e.label for e in events) or None,
+        }
+        rows.append(r | scored | news)
     return pd.DataFrame(rows).reindex(columns=OUTCOME_COLUMNS)
 
 
@@ -195,5 +203,30 @@ def backtest_summary():
             F.round(F.avg(F.when(~F.col("positive_gamma"), F.abs("move_sd"))), 2).alias(
                 "avg_abs_move_sd_negative_gamma"
             ),
+            F.sum((F.col("macro_event_count") > 0).cast("int")).alias("n_with_macro_event"),
+            F.round(F.avg(F.when(F.col("macro_event_count") > 0, F.abs("move_sd"))), 2).alias(
+                "avg_abs_move_sd_with_macro_event"
+            ),
+            F.round(F.avg(F.when(F.col("macro_event_count") == 0, F.abs("move_sd"))), 2).alias(
+                "avg_abs_move_sd_no_macro_event"
+            ),
         )
+    )
+
+
+@dp.materialized_view(
+    name=f"{CATALOG}.gold.macro_events",
+    comment=(
+        "US macro releases (FOMC, CPI, jobs report, PCE) and the first COMEX settlement "
+        "each one reaches. Maintained by hand in cme_bulletin/macro_events.py."
+    ),
+)
+def macro_events():
+    rows = [
+        (e.release_date, e.event, e.reference, e.release_time_et.strftime("%H:%M"), e.priced_on)
+        for e in EVENTS
+    ]
+    return spark.createDataFrame(  # noqa: F821
+        rows,
+        "release_date DATE, event STRING, reference STRING, release_time_et STRING, priced_on DATE",
     )
