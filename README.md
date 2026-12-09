@@ -52,6 +52,10 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    gold line was rejected, or a PDF produced no rows at all. The pipeline's own
    expectations only warn, so this is what turns a dropped or misread row into an
    alert (a misread strike or premium still adds up, so the tests guard those).
+5. A missed upload is caught too: the job `gold_options_freshness_dev` runs at 10:00
+   New York time, Tuesday to Saturday, and fails (emailing you) when the previous CME
+   business day's bulletin isn't loaded. Its message names the bulletin that can still
+   be downloaded that day and how many earlier ones are already gone.
 
 ## Dashboard
 
