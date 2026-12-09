@@ -18,6 +18,7 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.gold_options.id}
 
+      # Whoever deploys the bundle gets the failure emails (no address in the repo).
       email_notifications:
         on_failure:
-          - stampnapatt@gmail.com
+          - ${workspace.current_user.userName}

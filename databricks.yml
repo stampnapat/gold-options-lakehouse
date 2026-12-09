@@ -36,6 +36,6 @@ targets:
     mode: production
     workspace:
       host: https://dbc-abd11c35-2b32.cloud.databricks.com
-      root_path: /Workspace/Users/stampnapatt@gmail.com/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: gold_options_prod
