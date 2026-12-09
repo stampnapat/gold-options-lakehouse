@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-# Days with no CME settlement for metals. Extend each year.
+# Days with no CME settlement for metals. Extend each year (require_covered enforces it).
 CME_HOLIDAYS = frozenset(
     date.fromisoformat(d)
     for d in (
@@ -24,6 +24,33 @@ CME_HOLIDAYS = frozenset(
         "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
     )
 )  # fmt: skip
+
+# The list is complete through the end of its last year. A date past that would be
+# treated as a business day even if it is a holiday, silently shifting expiries and
+# business-day counts, so the near term of every bulletin must be inside it.
+HOLIDAYS_COVERED_THROUGH = date(max(d.year for d in CME_HOLIDAYS), 12, 31)
+NEAR_TERM_DAYS = 70  # weekly blocks reach ~5 weeks ahead, the next monthly expiry ~2 months
+
+
+class CalendarNotCovered(RuntimeError):
+    """The holiday list does not reach far enough for this bulletin."""
+
+
+def require_covered(trade_date: date) -> None:
+    """Fail loudly instead of computing near-term expiries from an incomplete calendar.
+
+    Far-dated monthly contracts are still resolved past the list's end (a missed
+    holiday there moves an expiry years out by a day); what must be exact are the
+    expiries and business-day counts behind the next weeks' levels.
+    """
+    horizon = trade_date + timedelta(days=NEAR_TERM_DAYS)
+    if horizon > HOLIDAYS_COVERED_THROUGH:
+        raise CalendarNotCovered(
+            f"Bulletin of {trade_date} needs holidays through {horizon}, but CME_HOLIDAYS "
+            f"ends {HOLIDAYS_COVERED_THROUGH}: add next year's CME holidays to "
+            "cme_bulletin/calendar.py"
+        )
+
 
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 FUTURES_MONTHS = (2, 4, 6, 8, 10, 12)
