@@ -44,6 +44,10 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    the landing folder and refreshes the pipeline within about a minute of the upload.
    Auto Loader ingests only files it has not seen before, so a manual
    `databricks bundle run gold_options -t dev` is always safe too.
+4. The job then runs `src/checks/parse_quality.sql`, which fails the job (and sends
+   the failure email) if a bulletin TOTAL differs from the rows parsed under it, a
+   gold line was rejected, or a PDF produced no rows at all. The pipeline's own
+   expectations only warn, so this is what turns a parser miss into an alert.
 
 ## Dashboard
 

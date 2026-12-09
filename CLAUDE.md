@@ -47,7 +47,7 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on every push and PR. A pus
   - `calendar.require_covered` makes inference refuse a bulletin whose next 70 days run past `CME_HOLIDAYS`.
   - A window past `macro_events.COVERED_UNTIL` gives NULL macro columns, never 0.
   - Extend both lists yearly. A CI test fails a quarter ahead as a reminder.
-- **Conventions.** Vol is annualized on business days / 252. SD bands are lognormal around the forward. GEX assumes dealers are long calls and short puts. Expectations in the pipeline are warn-level unless stated otherwise.
+- **Conventions.** Vol is annualized on business days / 252. SD bands are lognormal around the forward. GEX assumes dealers are long calls and short puts. Expectations in the pipeline are warn-level; the job task `check_parse_quality` (`src/checks/parse_quality.sql`) is the hard gate on parser quality.
 
 ## Working style
 
