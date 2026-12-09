@@ -17,10 +17,17 @@ only function that touches pdfplumber.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from pathlib import Path
+
+# Fingerprint of this file. Bronze parses each PDF once and stamps this on every
+# row, so after a parser change the rows still parsed by older code are visible
+# (and are replaced only by a full refresh of the bronze parsed tables).
+PARSER_VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]
 
 # Full-size gold options, keyed by the code at the start of the product header.
 # Micro gold (OMG, MMG, WMG, FMG) is excluded: a different contract size.

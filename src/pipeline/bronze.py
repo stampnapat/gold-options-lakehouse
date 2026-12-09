@@ -17,7 +17,9 @@ import cme_bulletin.section64 as s64
 CATALOG = spark.conf.get("catalog")  # noqa: F821 (spark is injected by the pipeline)
 LANDING_PATH = spark.conf.get("landing_path")  # noqa: F821
 
-FILE_KEYS = "source_file STRING, trade_date DATE, status STRING, bulletin_number INT"
+FILE_KEYS = (
+    "source_file STRING, trade_date DATE, status STRING, bulletin_number INT, parser_version STRING"
+)
 
 ROW_SCHEMA = (
     f"{FILE_KEYS}, product_code STRING, product_desc STRING, contract_month STRING, "
@@ -51,6 +53,7 @@ def _parse_files(kind: str, schema: str):
                     "trade_date": res.trade_date,
                     "status": res.status,
                     "bulletin_number": res.bulletin_number,
+                    "parser_version": s64.PARSER_VERSION,
                 }
                 if kind == "rows":
                     out += [keys | asdict(r) for r in res.rows]

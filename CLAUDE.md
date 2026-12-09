@@ -41,7 +41,7 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on every push and PR. A pus
 ## Rules that are easy to break
 
 - **Never commit CME data.** That means no PDF and nothing parsed from one (`*.pdf` and `data/` are gitignored). Never fetch bulletins with a script, because CME's terms forbid scraping. Tests use synthetic bulletins generated from Black-76.
-- **Parsing happens in bronze streaming tables.** Each file is parsed once, so a parser change does not reach old bulletins until the bronze parsed tables are fully refreshed together with silver and gold. The README shows the command.
+- **Parsing happens in bronze streaming tables.** Each file is parsed once, so a parser change does not reach old bulletins until the three bronze parsed tables are fully refreshed and a normal update follows (a run that names tables updates only those). `parser_version` on bronze rows shows which code parsed them. The README has the commands.
 - **Point in time.** Backtest levels come only from bulletins dated before the expiry. The outcome is the futures settlement read from the bulletin of the expiry date itself.
 - **Hand-kept lists fail loudly instead of guessing.**
   - `calendar.require_covered` makes inference refuse a bulletin whose next 70 days run past `CME_HOLIDAYS`.
