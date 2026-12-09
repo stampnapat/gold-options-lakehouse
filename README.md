@@ -82,7 +82,8 @@ to `main` then validates and deploys the bundle (`dev` target) with the
 | `gold.expiry_levels` | per trade date and expiry: forward, ATM vol, 1-3 SD bands, put/call walls inside 2 SD, max pain, GEX, gamma flip; `expiry_rank = 1` is the next day's daily option |
 
 | `gold.backtest_outcomes` | levels from a bulletin before expiry vs. the futures settlement on the expiry date (point in time) |
-| `gold.backtest_summary` | hit rates by days to expiry: inside 1/2 SD, inside the walls, max pain vs. forward, move size by gamma regime |
+| `gold.backtest_summary` | hit rates by days to expiry: inside 1/2 SD, inside the walls, max pain vs. forward, move size by gamma regime and with / without a macro release |
+| `gold.macro_events` | FOMC, CPI, jobs report and PCE release dates and the first settlement each one reaches |
 
 ### Backtest
 
@@ -91,6 +92,16 @@ Each set of levels is scored against the futures settlement read from the bullet
 so nothing from the future leaks in. Every (bulletin, expiry) pair with an
 expiry-date bulletin is used, and results are split by days to expiry. A
 simulation test checks that a correctly priced band scores 68% / 95%.
+
+**Macro releases.** Each pair also lists the US releases priced into a
+settlement between the levels and the expiry (`macro_events`, `macro_event_count`),
+so a big move can be checked against the news. COMEX gold settles at 13:30 ET:
+CPI, the jobs report and PCE (08:30 ET) reach that day's settlement, the FOMC
+statement (14:00 ET) reaches the next business day's. Dates are copied by hand
+from the Fed, BLS and BEA schedules into `src/cme_bulletin/macro_events.py`
+(covered through June 2027). With a few weeks of data there are only a handful
+of pairs with a release, so the with / without split is a structure to fill,
+not a finding yet.
 
 Limits: the bulletin has settlements only, so the questions are close-to-close.
 The playbook's intraday setups (price outside 1 SD during the session, intraday
