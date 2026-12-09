@@ -8,6 +8,9 @@ often price actually respects them.
 
 > Status: work in progress.
 
+[docs/design-review.md](docs/design-review.md) walks through the failures a review found
+that would have left every refresh green, and how each fix was verified.
+
 ## Data source and licensing
 
 The only input is **CME Group Daily Bulletin, Section 64 (Metals Option Products)**,
@@ -47,7 +50,8 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
 4. The job then runs `src/checks/parse_quality.sql`, which fails the job (and sends
    the failure email) if a bulletin TOTAL differs from the rows parsed under it, a
    gold line was rejected, or a PDF produced no rows at all. The pipeline's own
-   expectations only warn, so this is what turns a parser miss into an alert.
+   expectations only warn, so this is what turns a dropped or misread row into an
+   alert (a misread strike or premium still adds up, so the tests guard those).
 
 ## Dashboard
 
