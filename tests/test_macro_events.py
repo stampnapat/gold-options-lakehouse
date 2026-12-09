@@ -47,3 +47,20 @@ def test_event_list_is_clean():
     for e in EVENTS:
         assert is_business_day(e.release_date), e
         assert e.release_date <= COVERED_UNTIL
+
+
+def test_window_past_the_list_is_unknown_not_empty():
+    """Missing is not zero: a pair the list can't cover must not count as 'no release'."""
+    from datetime import timedelta
+
+    assert events_in_window(COVERED_UNTIL - timedelta(days=3), COVERED_UNTIL) is not None
+    assert events_in_window(COVERED_UNTIL - timedelta(days=3), COVERED_UNTIL + timedelta(1)) is None
+
+
+def test_outcome_row_marks_an_uncovered_window_as_unknown():
+    from cme_bulletin.macro_events import macro_columns
+
+    assert macro_columns(None) == {"macro_event_count": None, "macro_events": None}
+    assert macro_columns([]) == {"macro_event_count": 0, "macro_events": None}
+    cpi = _find("CPI", "2026-11-10")
+    assert macro_columns([cpi]) == {"macro_event_count": 1, "macro_events": "CPI (Oct 2026)"}

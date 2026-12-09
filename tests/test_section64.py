@@ -155,3 +155,14 @@ def test_non_gold_products_are_skipped_and_bad_gold_rows_rejected():
     )
     assert res.rows == []
     assert [t for _, _, t in res.rejects] == ["3000 ---- garbled"]
+
+
+def test_parser_version_is_a_fingerprint_of_the_parser_source():
+    """Bronze stamps it on every row, so rows parsed by older code can be found."""
+    import hashlib
+    from pathlib import Path
+
+    from cme_bulletin import section64
+
+    source = Path(section64.__file__).read_bytes()
+    assert section64.PARSER_VERSION == hashlib.sha256(source).hexdigest()[:12]

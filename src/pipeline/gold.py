@@ -8,21 +8,10 @@ from pyspark import pipelines as dp
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 
-from cme_bulletin.calendar import business_days_between
 from cme_bulletin.macro_events import EVENTS
-from options_math.levels import Strike, expiry_levels
+from gold_options.frames import LEVELS_SCHEMA, OUTCOME_SCHEMA, levels_frame, outcomes_frame
 
 CATALOG = spark.conf.get("catalog")  # noqa: F821
-
-LEVELS_SCHEMA = (
-    "trade_date DATE, expiry DATE, expiry_rank INT, product_code STRING, underlying STRING, "
-    "forward DOUBLE, business_days_to_expiry INT, atm_vol DOUBLE, "
-    "sd1_low DOUBLE, sd1_high DOUBLE, sd2_low DOUBLE, sd2_high DOUBLE, "
-    "sd3_low DOUBLE, sd3_high DOUBLE, call_oi INT, put_oi INT, put_call_oi_ratio DOUBLE, "
-    "max_pain DOUBLE, call_wall DOUBLE, call_wall_oi INT, put_wall DOUBLE, put_wall_oi INT, "
-    "gex DOUBLE, gamma_flip DOUBLE"
-)
-LEVEL_COLUMNS = [c.split()[0] for c in LEVELS_SCHEMA.split(", ")]
 
 
 def _side(col: str, side: str):
@@ -58,31 +47,6 @@ def strike_profile():
     return by_strike.withColumn("expiry_rank", F.dense_rank().over(rank))
 
 
-def _levels(pdf):
-    """applyInPandas over one (trade_date, expiry)."""
-    import pandas as pd
-
-    first = pdf.iloc[0]
-    clean = pdf.astype(object).where(pdf.notna(), None)
-    strikes = [
-        Strike(r["strike"], int(r["call_oi"]), int(r["put_oi"]), r["call_iv"], r["put_iv"])
-        for r in clean.to_dict("records")
-    ]
-    days = business_days_between(first["trade_date"], first["expiry"])
-    out = {
-        "trade_date": first["trade_date"],
-        "expiry": first["expiry"],
-        "expiry_rank": int(first["expiry_rank"]),
-        "product_code": first["product_code"],
-        "underlying": first["underlying"],
-        "forward": first["forward"],
-        "business_days_to_expiry": days,
-    }
-    if first["forward"] is not None and pd.notna(first["forward"]):
-        out |= expiry_levels(strikes, float(first["forward"]), days / 252)
-    return pd.DataFrame([out]).reindex(columns=LEVEL_COLUMNS)
-
-
 @dp.materialized_view(
     name=f"{CATALOG}.gold.expiry_levels",
     comment="SD bands, OI walls, max pain and gamma levels per trade date and expiry",
@@ -98,50 +62,8 @@ def expiry_levels_view():
     return (
         spark.read.table(f"{CATALOG}.gold.strike_profile")  # noqa: F821
         .groupBy("trade_date", "expiry")
-        .applyInPandas(_levels, LEVELS_SCHEMA)
+        .applyInPandas(levels_frame, LEVELS_SCHEMA)
     )
-
-
-# ---------------------------------------------------------------- backtest ----
-
-OUTCOME_SCHEMA = (
-    "trade_date DATE, expiry DATE, expiry_rank INT, product_code STRING, underlying STRING, "
-    "business_days_to_expiry INT, forward DOUBLE, atm_vol DOUBLE, max_pain DOUBLE, "
-    "put_wall DOUBLE, call_wall DOUBLE, gamma_flip DOUBLE, settle DOUBLE, move DOUBLE, "
-    "move_sd DOUBLE, in_1sd BOOLEAN, in_2sd BOOLEAN, inside_walls BOOLEAN, "
-    "forward_error DOUBLE, max_pain_error DOUBLE, max_pain_closer BOOLEAN, "
-    "positive_gamma BOOLEAN, macro_event_count INT, macro_events STRING"
-)
-OUTCOME_COLUMNS = [c.split()[0] for c in OUTCOME_SCHEMA.split(", ")]
-LEVEL_INPUTS = ["sd1_low", "sd1_high", "sd2_low", "sd2_high", "put_wall", "call_wall",
-                "max_pain", "gamma_flip"]  # fmt: skip
-
-
-def _outcomes(pdf):
-    """applyInPandas: score each set of levels against its expiry settlement."""
-    import pandas as pd
-
-    from cme_bulletin.macro_events import events_in_window
-    from options_math.backtest import evaluate
-
-    clean = pdf.astype(object).where(pdf.notna(), None)
-    rows = []
-    for r in clean.to_dict("records"):
-        scored = evaluate(
-            forward=r["forward"],
-            atm_vol=r["atm_vol"],
-            years=r["business_days_to_expiry"] / 252,
-            settle=r["settle"],
-            **{k: r[k] for k in LEVEL_INPUTS},
-        )
-        # Releases priced into a settlement between the levels and the expiry.
-        events = events_in_window(r["trade_date"], r["expiry"])
-        news = {
-            "macro_event_count": len(events),
-            "macro_events": ", ".join(e.label for e in events) or None,
-        }
-        rows.append(r | scored | news)
-    return pd.DataFrame(rows).reindex(columns=OUTCOME_COLUMNS)
 
 
 @dp.materialized_view(
@@ -166,7 +88,7 @@ def backtest_outcomes():
         joined.select("l.*", "s.settle")
         .where("l.forward IS NOT NULL")
         .groupBy("trade_date")
-        .applyInPandas(_outcomes, OUTCOME_SCHEMA)
+        .applyInPandas(outcomes_frame, OUTCOME_SCHEMA)
     )
 
 
@@ -204,6 +126,8 @@ def backtest_summary():
                 "avg_abs_move_sd_negative_gamma"
             ),
             F.sum((F.col("macro_event_count") > 0).cast("int")).alias("n_with_macro_event"),
+            # Pairs past the macro list's coverage sit in neither bucket below.
+            F.sum(F.col("macro_event_count").isNull().cast("int")).alias("n_macro_unknown"),
             F.round(F.avg(F.when(F.col("macro_event_count") > 0, F.abs("move_sd"))), 2).alias(
                 "avg_abs_move_sd_with_macro_event"
             ),

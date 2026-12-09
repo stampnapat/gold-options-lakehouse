@@ -50,7 +50,7 @@ jobs:
         if: steps.creds.outputs.ok == 'true'
       - uses: astral-sh/setup-uv@v10.3.3  # the bundle builds the parser wheel with uv
         if: steps.creds.outputs.ok == 'true'
-      - uses: databricks/setup-cli@main
+      - uses: databricks/setup-cli@v1.30.0  # a release tag, never the moving main branch
         if: steps.creds.outputs.ok == 'true'
       - name: Validate
         if: steps.creds.outputs.ok == 'true'

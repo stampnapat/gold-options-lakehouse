@@ -138,6 +138,7 @@ def _intrinsic_side(row, curve, expiry: date) -> str | None:
 
 def infer(rows, trade_date: date) -> list[Inference]:
     """One Inference per row, same order. `rows` are one bulletin's OptionRows."""
+    cal.require_covered(trade_date)  # fails the pipeline (and emails) instead of guessing
     curve = forward_curve(rows)
     smile = reference_smile(rows, trade_date, curve)
     result: list[Inference | None] = [None] * len(rows)

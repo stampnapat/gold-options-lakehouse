@@ -44,6 +44,10 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    the landing folder and refreshes the pipeline within about a minute of the upload.
    Auto Loader ingests only files it has not seen before, so a manual
    `databricks bundle run gold_options -t dev` is always safe too.
+4. The job then runs `src/checks/parse_quality.sql`, which fails the job (and sends
+   the failure email) if a bulletin TOTAL differs from the rows parsed under it, a
+   gold line was rejected, or a PDF produced no rows at all. The pipeline's own
+   expectations only warn, so this is what turns a parser miss into an alert.
 
 ## Dashboard
 
@@ -74,7 +78,7 @@ to `main` then validates and deploys the bundle (`dev` target) with the
 | Table | What it holds |
 |---|---|
 | `bronze.bulletin_files` | one row per PDF (Auto Loader, `binaryFile`) |
-| `bronze.option_rows` | gold option strike rows exactly as printed |
+| `bronze.option_rows` | gold option strike rows exactly as printed, with the `parser_version` that read them |
 | `bronze.block_totals` | bulletin TOTAL lines vs. the sum of parsed rows (expectation: equal) |
 | `bronze.parse_rejects` | gold lines the parser could not read (should stay empty) |
 | `silver.option_series` | one row per series (side, expiry, strike) per trade date, FINAL bulletin preferred |
@@ -99,7 +103,9 @@ so a big move can be checked against the news. COMEX gold settles at 13:30 ET:
 CPI, the jobs report and PCE (08:30 ET) reach that day's settlement, the FOMC
 statement (14:00 ET) reaches the next business day's. Dates are copied by hand
 from the Fed, BLS and BEA schedules into `src/cme_bulletin/macro_events.py`
-(covered through June 2027). With a few weeks of data there are only a handful
+(covered through June 2027). A pair whose expiry is past that date gets NULL
+macro columns, not 0, so it can't inflate the "no release" side; the summary counts
+those pairs in `n_macro_unknown`. With a few weeks of data there are only a handful
 of pairs with a release, so the with / without split is a structure to fill,
 not a finding yet.
 
@@ -113,8 +119,25 @@ Vols are annualized on business days / 252; SD bands are lognormal around the
 forward. GEX assumes dealers are long calls and short puts (the common public
 convention), so it shows positioning, not a known dealer book.
 
-**After changing parser or inference code**, recompute the views; a materialized
-view whose source tables did not change is otherwise left as it was:
+**After changing the parser** (`section64.py`), re-parse every bulletin. The bronze
+parsed tables are streaming tables: each PDF is parsed once, when it first arrives,
+so new parser code only reaches new files. Every bronze row carries
+`parser_version`, a fingerprint of `section64.py`; more than one value means some
+bulletins are still parsed by old code:
+
+    SELECT parser_version, count(DISTINCT source_file) FROM bronze.option_rows GROUP BY 1;
+
+Fully refresh the three parsed tables, which re-reads the stored PDFs from
+`bronze.bulletin_files` (that table needs no refresh), then run a normal update:
+a run that names tables updates only those, so the views downstream recompute in
+the second run.
+
+    databricks bundle run gold_options -t dev --full-refresh \
+      gold_options_dev.bronze.option_rows,gold_options_dev.bronze.block_totals,gold_options_dev.bronze.parse_rejects
+    databricks bundle run gold_options -t dev
+
+**After changing inference or level code only**, recompute the views; a
+materialized view whose source tables did not change is otherwise left as it was:
 
     databricks bundle run gold_options -t dev --full-refresh \
       gold_options_dev.silver.option_series,gold_options_dev.gold.strike_profile,gold_options_dev.gold.expiry_levels

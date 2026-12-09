@@ -99,7 +99,23 @@ EVENTS: tuple[MacroEvent, ...] = (
 COVERED_UNTIL = date(2027, 6, 30)
 
 
-def events_in_window(start: date, end: date, events=EVENTS) -> list[MacroEvent]:
-    """Releases priced into a settlement in (start, end], ordered by that settlement."""
+def events_in_window(start: date, end: date, events=EVENTS) -> list[MacroEvent] | None:
+    """Releases priced into a settlement in (start, end], ordered by that settlement.
+
+    None when the window ends after COVERED_UNTIL: the list can't say whether a
+    release fell in it, and "unknown" must not be counted as "no release".
+    """
+    if end > COVERED_UNTIL:
+        return None
     hits = [e for e in events if start < e.priced_on <= end]
     return sorted(hits, key=lambda e: (e.priced_on, e.event))
+
+
+def macro_columns(events: list[MacroEvent] | None) -> dict:
+    """The backtest's macro columns; both NULL when the window isn't covered."""
+    if events is None:
+        return {"macro_event_count": None, "macro_events": None}
+    return {
+        "macro_event_count": len(events),
+        "macro_events": ", ".join(e.label for e in events) or None,
+    }

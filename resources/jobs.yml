@@ -18,6 +18,19 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.gold_options.id}
 
+        # Pipeline expectations only warn; this fails the job (and emails) when the
+        # parser misread a bulletin, so wrong walls or max pain can't go unnoticed.
+        - task_key: check_parse_quality
+          depends_on:
+            - task_key: refresh_pipeline
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/checks/parse_quality.sql
+            parameters:
+              catalog: ${var.catalog}
+
+      # Whoever deploys the bundle gets the failure emails (no address in the repo).
       email_notifications:
         on_failure:
-          - stampnapatt@gmail.com
+          - ${workspace.current_user.userName}

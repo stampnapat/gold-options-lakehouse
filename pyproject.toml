@@ -10,6 +10,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
+    "pandas>=2",  # tests of the applyInPandas functions (Databricks ships its own)
     "ruff~=0.17.0",
 ]
 
@@ -18,7 +19,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/cme_bulletin", "src/options_math"]
+packages = ["src/cme_bulletin", "src/options_math", "src/gold_options"]
 
 [tool.ruff]
 line-length = 100
