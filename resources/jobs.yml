@@ -34,3 +34,33 @@ resources:
       email_notifications:
         on_failure:
           - ${workspace.current_user.userName}
+
+    # Bulletins are uploaded by hand and CME keeps only the latest one online, so a
+    # forgotten upload is lost for good. This fails (and emails) the morning after a
+    # trade date whose bulletin isn't loaded, while it can still be downloaded.
+    gold_options_freshness:
+      name: gold_options_freshness_${bundle.target}
+      description: Fail when the previous business day's bulletin has not been uploaded.
+      schedule:
+        quartz_cron_expression: "0 0 10 ? * TUE-SAT"  # 10:00 New York, after Mon-Fri trade dates
+        timezone_id: America/New_York
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: check_bulletin_freshness
+          environment_key: default
+          # Serverless retries a failed task once by default ("auto optimization"); a
+          # retry can't make the file appear, it would only send the email twice.
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ../src/checks/freshness.py
+            parameters: ["--catalog", "${var.catalog}"]
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "2"
+            dependencies:
+              - ../dist/*.whl
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
