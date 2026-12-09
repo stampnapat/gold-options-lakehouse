@@ -8,6 +8,9 @@ often price actually respects them.
 
 > Status: work in progress.
 
+[docs/design-review.md](docs/design-review.md) walks through the failures a review found
+that would have left every refresh green, and how each fix was verified.
+
 ## Data source and licensing
 
 The only input is **CME Group Daily Bulletin, Section 64 (Metals Option Products)**,
@@ -47,7 +50,8 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
 4. The job then runs `src/checks/parse_quality.sql`, which fails the job (and sends
    the failure email) if a bulletin TOTAL differs from the rows parsed under it, a
    gold line was rejected, or a PDF produced no rows at all. The pipeline's own
-   expectations only warn, so this is what turns a parser miss into an alert.
+   expectations only warn, so this is what turns a dropped or misread row into an
+   alert (a misread strike or premium still adds up, so the tests guard those).
 
 ## Dashboard
 
@@ -75,16 +79,29 @@ to `main` then validates and deploys the bundle (`dev` target) with the
 
 ## Pipeline
 
+```mermaid
+flowchart LR
+    U["Section 64 PDF<br/>downloaded by hand"] -->|upload_bulletin.py| V["UC volume<br/>bronze/landing"]
+    V -->|file-arrival trigger| B
+
+    subgraph PL["Lakeflow pipeline (serverless), run by job gold_options_refresh"]
+        B["bronze<br/>Auto Loader + parser<br/>streaming, parser_version"] --> S["silver<br/>side and expiry<br/>inferred with Black-76"]
+        S --> G["gold<br/>levels, backtest,<br/>macro events"]
+    end
+
+    B -.->|after each refresh| C["check_parse_quality<br/>fails the job and emails<br/>on a parser miss"]
+    G --> D["AI/BI dashboard<br/>next expiry"]
+```
+
 | Table | What it holds |
 |---|---|
 | `bronze.bulletin_files` | one row per PDF (Auto Loader, `binaryFile`) |
 | `bronze.option_rows` | gold option strike rows exactly as printed, with the `parser_version` that read them |
-| `bronze.block_totals` | bulletin TOTAL lines vs. the sum of parsed rows (expectation: equal) |
-| `bronze.parse_rejects` | gold lines the parser could not read (should stay empty) |
+| `bronze.block_totals` | bulletin TOTAL lines vs. the sum of parsed rows (must be equal: the job's `check_parse_quality` fails otherwise) |
+| `bronze.parse_rejects` | gold lines the parser could not read (must stay empty: same check) |
 | `silver.option_series` | one row per series (side, expiry, strike) per trade date, FINAL bulletin preferred |
 | `gold.strike_profile` | calls and puts side by side per strike for every live expiry |
 | `gold.expiry_levels` | per trade date and expiry: forward, ATM vol, 1-3 SD bands, put/call walls inside 2 SD, max pain, GEX, gamma flip; `expiry_rank = 1` is the next day's daily option |
-
 | `gold.backtest_outcomes` | levels from a bulletin before expiry vs. the futures settlement on the expiry date (point in time) |
 | `gold.backtest_summary` | hit rates by days to expiry: inside 1/2 SD, inside the walls, max pain vs. forward, move size by gamma regime and with / without a macro release |
 | `gold.macro_events` | FOMC, CPI, jobs report and PCE release dates and the first settlement each one reaches |
