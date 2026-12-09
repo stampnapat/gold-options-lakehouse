@@ -121,7 +121,7 @@ def _outcomes(pdf):
     """applyInPandas: score each set of levels against its expiry settlement."""
     import pandas as pd
 
-    from cme_bulletin.macro_events import events_in_window
+    from cme_bulletin.macro_events import events_in_window, macro_columns
     from options_math.backtest import evaluate
 
     clean = pdf.astype(object).where(pdf.notna(), None)
@@ -134,12 +134,9 @@ def _outcomes(pdf):
             settle=r["settle"],
             **{k: r[k] for k in LEVEL_INPUTS},
         )
-        # Releases priced into a settlement between the levels and the expiry.
-        events = events_in_window(r["trade_date"], r["expiry"])
-        news = {
-            "macro_event_count": len(events),
-            "macro_events": ", ".join(e.label for e in events) or None,
-        }
+        # Releases priced into a settlement between the levels and the expiry
+        # (NULL, not 0, when the hand-kept list doesn't reach the expiry yet).
+        news = macro_columns(events_in_window(r["trade_date"], r["expiry"]))
         rows.append(r | scored | news)
     return pd.DataFrame(rows).reindex(columns=OUTCOME_COLUMNS)
 
@@ -204,6 +201,8 @@ def backtest_summary():
                 "avg_abs_move_sd_negative_gamma"
             ),
             F.sum((F.col("macro_event_count") > 0).cast("int")).alias("n_with_macro_event"),
+            # Pairs past the macro list's coverage sit in neither bucket below.
+            F.sum(F.col("macro_event_count").isNull().cast("int")).alias("n_macro_unknown"),
             F.round(F.avg(F.when(F.col("macro_event_count") > 0, F.abs("move_sd"))), 2).alias(
                 "avg_abs_move_sd_with_macro_event"
             ),

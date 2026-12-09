@@ -99,7 +99,9 @@ so a big move can be checked against the news. COMEX gold settles at 13:30 ET:
 CPI, the jobs report and PCE (08:30 ET) reach that day's settlement, the FOMC
 statement (14:00 ET) reaches the next business day's. Dates are copied by hand
 from the Fed, BLS and BEA schedules into `src/cme_bulletin/macro_events.py`
-(covered through June 2027). With a few weeks of data there are only a handful
+(covered through June 2027). A pair whose expiry is past that date gets NULL
+macro columns, not 0, so it can't inflate the "no release" side; the summary counts
+those pairs in `n_macro_unknown`. With a few weeks of data there are only a handful
 of pairs with a release, so the with / without split is a structure to fill,
 not a finding yet.
 
