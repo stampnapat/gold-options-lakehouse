@@ -1,0 +1,51 @@
+# Emails the freshness message itself. A failed serverless task's email only says
+# "Workload failed, see run output", so the job records a status row instead and this
+# alert puts its message in the email.
+resources:
+  alerts:
+    bulletin_freshness:
+      display_name: gold_options_bulletin_freshness_${bundle.target}
+      warehouse_id: ${var.warehouse_id}
+      query_text: |
+        WITH latest AS (
+          SELECT max(checked_at) AS checked_at, max_by(message, checked_at) AS message
+          FROM ${var.catalog}.ops.bulletin_freshness
+        )
+        SELECT
+          CASE
+            WHEN checked_at IS NULL OR checked_at < current_timestamp() - INTERVAL 26 HOURS
+              THEN 1
+            WHEN message IS NOT NULL THEN 1
+            ELSE 0
+          END AS needs_action,
+          CASE
+            WHEN checked_at IS NULL
+              THEN 'The freshness check has never written a status row.'
+            WHEN checked_at < current_timestamp() - INTERVAL 26 HOURS
+              THEN 'The freshness check has not run since ' || cast(checked_at AS STRING)
+                   || '. Check the job gold_options_freshness.'
+            ELSE coalesce(message, 'Latest bulletin is loaded.')
+          END AS message
+        FROM latest
+      evaluation:
+        source:
+          name: needs_action
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 72000  # remind again each day while it stays unresolved
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      custom_summary: "Gold options: {{ALERT_STATUS}} - bulletin upload"
+      custom_description: |
+        {{QUERY_RESULT_TABLE}}
+
+        Upload with scripts/upload_bulletin.py. {{ALERT_URL}}
+      schedule:
+        quartz_cron_schedule: "0 30 10 * * ?"  # 30 minutes after the job
+        timezone_id: America/New_York
+        pause_status: UNPAUSED

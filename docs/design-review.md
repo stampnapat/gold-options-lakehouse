@@ -181,9 +181,12 @@ green.
 
 - **Missed uploads** (done since). The check catches a bad bulletin, not a missing
   one, and the CME page keeps only the latest bulletin, so each missed day is lost for
-  good. A scheduled job, `gold_options_freshness`, now fails and emails the morning
-  after a trade date whose bulletin isn't loaded, while it can still be downloaded. Its
-  first run reported the gap since 20 November: 11 trade dates, 10 already gone.
+  good. A scheduled job, `gold_options_freshness`, now records each morning whether the
+  expected bulletin is loaded, and a SQL alert emails the message while that bulletin
+  can still be downloaded. The first version failed the job instead, but on serverless
+  a failed task's email reads only "Workload failed, see run output", so the useful
+  part never reached the inbox. Its first run reported the gap since 20 November: 11
+  trade dates, 10 already gone.
 - **Prod.** The `prod` target is defined but has never been deployed. Promoting to it
   from a tagged release would separate the environment the bulletins go to from the one
   CI deploys on every merge.

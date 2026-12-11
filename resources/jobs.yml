@@ -36,13 +36,15 @@ resources:
           - ${workspace.current_user.userName}
 
     # Bulletins are uploaded by hand and CME keeps only the latest one online, so a
-    # forgotten upload is lost for good. This fails (and emails) the morning after a
-    # trade date whose bulletin isn't loaded, while it can still be downloaded.
+    # forgotten upload is lost for good. This records each morning whether the
+    # expected bulletin is loaded; the alert in alerts.yml emails the message.
     gold_options_freshness:
       name: gold_options_freshness_${bundle.target}
-      description: Fail when the previous business day's bulletin has not been uploaded.
+      description: Record whether the previous business day's bulletin has been uploaded.
       schedule:
-        quartz_cron_expression: "0 0 10 ? * TUE-SAT"  # 10:00 New York, after Mon-Fri trade dates
+        # Every day, so a missing row means the check itself didn't run (the alert
+        # treats a row older than 26 hours as a failure too).
+        quartz_cron_expression: "0 0 10 * * ?"
         timezone_id: America/New_York
         pause_status: UNPAUSED
       max_concurrent_runs: 1
