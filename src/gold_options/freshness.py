@@ -2,8 +2,8 @@
 
 The CME Daily Bulletin page keeps only the previous trade date's bulletin, so a day
 that isn't downloaded before the next one is published is lost for good. The daily
-freshness job (src/checks/freshness.py) fails, and emails, while the expected bulletin
-can still be fetched.
+freshness job (src/checks/freshness.py) records a status row, and the SQL alert
+bulletin_freshness emails its message while the expected bulletin can still be fetched.
 """
 
 from __future__ import annotations
@@ -48,3 +48,16 @@ def freshness_message(latest: date | None, today: date) -> str | None:
     if lost:
         msg += f"; {lost} earlier trade date(s) are no longer on the CME page"
     return msg + "."
+
+
+def freshness_status(latest: date | None, today: date) -> dict:
+    """One row for ops.bulletin_freshness; `message` is None when up to date."""
+    missing = None if latest is None else len(missing_trade_dates(latest, today))
+    return {
+        "today": today,
+        "latest_trade_date": latest,
+        "expected_trade_date": expected_trade_date(today),
+        "missing_days": missing,
+        "lost_days": None if missing is None else max(missing - 1, 0),
+        "message": freshness_message(latest, today),
+    }

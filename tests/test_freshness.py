@@ -36,3 +36,28 @@ def test_message_says_what_can_still_be_downloaded():
 
 def test_empty_table_is_stale():
     assert "no bulletin" in freshness_message(None, today=date(2026, 11, 26))
+
+
+def test_status_row_when_stale():
+    from gold_options.freshness import freshness_status
+
+    row = freshness_status(date(2026, 11, 20), today=date(2026, 11, 26))
+    assert row["expected_trade_date"] == date(2026, 11, 25)
+    assert row["missing_days"] == 3
+    assert row["lost_days"] == 2
+    assert row["message"].startswith("Latest bulletin loaded is 2026-11-20")
+
+
+def test_status_row_when_up_to_date():
+    from gold_options.freshness import freshness_status
+
+    row = freshness_status(date(2026, 11, 20), today=date(2026, 11, 23))
+    assert (row["missing_days"], row["lost_days"], row["message"]) == (0, 0, None)
+
+
+def test_status_row_for_an_empty_table():
+    from gold_options.freshness import freshness_status
+
+    row = freshness_status(None, today=date(2026, 11, 26))
+    assert row["latest_trade_date"] is None and row["missing_days"] is None
+    assert "no bulletin" in row["message"]
