@@ -14,6 +14,27 @@ from cme_bulletin.infer import infer
 from cme_bulletin.section64 import OptionRow
 from options_math.levels import Strike, expiry_levels
 
+# ------------------------------------------------------------------ bronze ----
+# bronze.py builds its frames from these with pd.DataFrame(columns=...), which drops a
+# dataclass field missing here and fills a name missing there with NULL, silently.
+# They live here, not in bronze.py, so a test can hold them to the dataclasses.
+
+FILE_KEYS = (
+    "source_file STRING, trade_date DATE, status STRING, bulletin_number INT, parser_version STRING"
+)
+
+ROW_SCHEMA = (
+    f"{FILE_KEYS}, product_code STRING, product_desc STRING, contract_month STRING, "
+    "side STRING, strike DOUBLE, settle DOUBLE, settle_chg DOUBLE, is_new BOOLEAN, "
+    "delta DOUBLE, exercises INT, outcry_vol INT, globex_vol INT, pnt_vol INT, "
+    "open_interest INT, oi_chg INT, page INT, line_no INT"
+)
+TOTAL_SCHEMA = (
+    f"{FILE_KEYS}, product_code STRING, contract_month STRING, "
+    "open_interest INT, rows_open_interest INT"
+)
+REJECT_SCHEMA = f"{FILE_KEYS}, page INT, line_no INT, text STRING"
+
 # ------------------------------------------------------------------ silver ----
 
 ROW_FIELDS = [f.name for f in fields(OptionRow)]

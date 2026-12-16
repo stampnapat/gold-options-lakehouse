@@ -123,3 +123,28 @@ def test_outcomes_frame_leaves_macro_columns_null_past_the_list(levels_with_sett
 
 def test_trade_date_fixture_is_inside_the_calendar():
     cal.require_covered(TRADE_DATE)
+
+
+def _schema_names(schema):
+    return [c.strip().split()[0] for c in schema.split(",")]
+
+
+def test_bronze_schemas_name_every_parser_field_in_order():
+    from dataclasses import fields
+
+    from cme_bulletin.section64 import BlockTotal, OptionRow
+    from gold_options.frames import FILE_KEYS, REJECT_SCHEMA, ROW_SCHEMA, TOTAL_SCHEMA
+
+    keys = _schema_names(FILE_KEYS)
+    assert _schema_names(ROW_SCHEMA) == keys + [f.name for f in fields(OptionRow)]
+    assert _schema_names(TOTAL_SCHEMA) == keys + [f.name for f in fields(BlockTotal)]
+    assert _schema_names(REJECT_SCHEMA) == keys + ["page", "line_no", "text"]
+
+
+def test_happy_path_fills_every_schema_column():
+    """reindex(columns=schema) fills a column the code never produces with NULL, so
+    matching names alone can't catch a schema entry that nothing computes."""
+    levels = levels_frame(strike_profile_frame())
+    assert [c for c in levels.columns if levels[c].isna().all()] == []
+    outcomes = outcomes_frame(levels.assign(settle=4010.0))
+    assert [c for c in outcomes.columns if outcomes[c].isna().all()] == []

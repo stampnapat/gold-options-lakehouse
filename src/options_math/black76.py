@@ -1,8 +1,10 @@
 """Black-76: European options on futures (CME gold options are priced off GC futures).
 
 Undiscounted, which is accurate to well under one tick for the few weeks of
-life a weekly option has. `vol_sqrt_t` (v = sigma * sqrt(T)) is used where the
-time to expiry is not yet known.
+life a weekly option has. Not for the monthlies: a forward implied from a monthly
+option 2-3 months out is off by about r*T*F/2 (a few points), lower from calls and
+higher from puts. `infer.forward_curve` takes the median over both sides.
+`vol_sqrt_t` (v = sigma * sqrt(T)) is used where the time to expiry is not yet known.
 """
 
 from __future__ import annotations
