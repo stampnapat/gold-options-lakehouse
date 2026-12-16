@@ -35,7 +35,7 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on every push and PR. A pus
 - **`src/pipeline/`** holds the Lakeflow source files (`bronze.py`, `silver.py`, `gold.py`). They read `spark.conf` at import time, so tests cannot import them. Keep logic out of them.
   - Bronze is streaming: Auto Loader `binaryFile` reads the PDFs, then `mapInPandas` parses them.
   - Silver and gold are materialized views.
-  - Silver keeps one bulletin per trade date: FINAL beats PRELIMINARY, then the higher bulletin number.
+  - Silver keeps one bulletin per trade date: FINAL beats PRELIMINARY, then the higher bulletin number. The rule is `gold_options.rules.best_bulletin_files`, tested on local Spark by CI's `spark` job (`pip install -e ".[dev,spark]"`, Java 17+).
 - The bundle (`databricks.yml`, `resources/*.yml`) builds the wheel (`artifacts`) and installs it in the serverless pipeline environment. Every target has its own catalog (`gold_options_dev`, `gold_options_prod`). The catalog must be created by hand; bundles only manage schemas and the volume. Dashboard queries name `schema.table` only, and `dataset_catalog` supplies the catalog.
 
 ## Rules that are easy to break

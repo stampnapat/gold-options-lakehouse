@@ -32,9 +32,24 @@ jobs:
       - name: Pytest
         run: uv run --no-sync pytest -v
 
+  # The Spark rules (gold_options.rules) on a local Spark session. A separate job:
+  # pyspark is a large download the plain tests don't need.
+  spark:
+    name: Spark rule tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Java (pyspark 4 needs 17+)
+        run: java -version
+      - name: Install package with dev tools and pyspark
+        run: uv venv --python 3.12 && uv pip install -e ".[dev,spark]"
+      - name: Pytest (Spark)
+        run: uv run --no-sync pytest -v tests/test_rules_spark.py
+
   deploy:
     name: Validate and deploy bundle (dev)
-    needs: test
+    needs: [test, spark]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: deploy-dev  # never two deploys at once
