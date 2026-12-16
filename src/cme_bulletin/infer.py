@@ -132,6 +132,8 @@ def _intrinsic_side(row, curve, expiry: date) -> str | None:
     if forward is None or row.settle is None:
         return None
     gaps = {s: abs(black76.price(s, forward, row.strike, 0.0) - row.settle) for s in "CP"}
+    if abs(gaps["C"] - gaps["P"]) <= INTRINSIC_TOL:
+        return None  # at the money both sides settle near 0: the price can't tell them apart
     side = min(gaps, key=gaps.get)
     return side if gaps[side] <= INTRINSIC_TOL else None
 
@@ -234,7 +236,8 @@ def _resolve(row, chosen, hyps, curve, live, expiring, expired_before) -> Infere
     # with its final settlement, no delta and zero open interest. Its side would
     # need that day's futures price; with no open interest it carries no
     # information, so only the expiry is recorded.
-    if expired_before and row.delta is None and row.open_interest == 0:
+    # A printed delta of .0000 says as little as "----", so both count as no delta.
+    if expired_before and not row.delta and row.open_interest == 0:
         return Inference(
             None,
             expired_before,
@@ -248,7 +251,7 @@ def _resolve(row, chosen, hyps, curve, live, expiring, expired_before) -> Infere
         )
     # Minimum-tick premium and no delta: far out of the money, so the side follows
     # from the strike, but nothing tells the expiries apart.
-    if live and row.settle is not None and row.delta is None:
+    if live and row.settle is not None and not row.delta:
         forward = curve.get(cal.underlying_for(live[0]))
         if forward and abs(row.strike / forward - 1) > 0.03:
             side = "P" if row.strike < forward else "C"

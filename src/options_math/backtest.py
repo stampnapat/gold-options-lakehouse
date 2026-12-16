@@ -8,8 +8,10 @@ available (no intraday highs and lows), so these are close-to-close questions:
   lognormal band that should happen about 68% / 95% of the time.
 - Did it land between the put wall and the call wall?
 - Was max pain closer to the settlement than the forward (the naive forecast)?
-- How big was the move in SD units, split by gamma regime (forward above the
-  gamma flip = positive dealer gamma, expected to dampen moves)?
+- How big was the move in SD units, split by gamma regime (positive dealer GEX at
+  the forward, expected to dampen moves)? The regime is the sign of GEX itself, not
+  the forward's side of the gamma flip: GEX need not rise through the flip, and a
+  book with no flip in range still has a sign.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ def evaluate(
     put_wall: float | None = None,
     call_wall: float | None = None,
     max_pain: float | None = None,
-    gamma_flip: float | None = None,
+    gex: float | None = None,
 ) -> dict:
     def between(lo, hi):
         return None if lo is None or hi is None else lo <= settle <= hi
@@ -49,6 +51,7 @@ def evaluate(
         "inside_walls": between(put_wall, call_wall),
         "forward_error": forward_error,
         "max_pain_error": max_pain_error,
+        # A tie counts for the forward: max pain must beat the naive forecast.
         "max_pain_closer": None if max_pain_error is None else max_pain_error < forward_error,
-        "positive_gamma": None if gamma_flip is None else forward > gamma_flip,
+        "positive_gamma": None if gex is None else gex > 0,
     }
