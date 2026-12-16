@@ -11,10 +11,9 @@ At ~1 second per bulletin, a year of history recomputes in a few minutes.
 """
 
 from pyspark import pipelines as dp
-from pyspark.sql import Window
-from pyspark.sql import functions as F
 
 from gold_options.frames import OUT_SCHEMA, infer_bulletin
+from gold_options.rules import best_bulletin_files
 
 CATALOG = spark.conf.get("catalog")  # noqa: F821
 
@@ -36,22 +35,7 @@ CATALOG = spark.conf.get("catalog")  # noqa: F821
 )
 def option_series():
     rows = spark.read.table(f"{CATALOG}.bronze.option_rows")  # noqa: F821
-    best_file = (
-        rows.select("trade_date", "status", "bulletin_number", "source_file")
-        .distinct()
-        .withColumn(
-            "rank",
-            F.row_number().over(
-                Window.partitionBy("trade_date").orderBy(
-                    (F.col("status") == "FINAL").desc(),
-                    F.col("bulletin_number").desc(),
-                    F.col("source_file").desc(),
-                )
-            ),
-        )
-        .where("rank = 1")
-        .select("source_file")
-    )
+    best_file = best_bulletin_files(rows)
     return (
         rows.join(best_file, "source_file")
         .groupBy("source_file")

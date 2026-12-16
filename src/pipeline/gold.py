@@ -77,11 +77,14 @@ def expiry_levels_view():
 def backtest_outcomes():
     levels = spark.read.table(f"{CATALOG}.gold.expiry_levels")  # noqa: F821
     # Settlement of each futures month on each bulletin date: the forward curve
-    # read off that day's monthly options.
+    # read off that day's monthly options. From silver, not expiry_levels: levels
+    # hold live expiries only, so on a monthly expiry day the expiring month has no
+    # row there, while silver keeps the expiring options and their forward.
     # max, not first: the forward is one value per futures month and day, and first()
     # without an order may pick a NULL row.
+    series = spark.read.table(f"{CATALOG}.silver.option_series")  # noqa: F821
     settles = (
-        levels.where("forward IS NOT NULL")
+        series.where("forward IS NOT NULL AND underlying IS NOT NULL")
         .groupBy("trade_date", "underlying")
         .agg(F.max("forward").alias("settle"))
     )

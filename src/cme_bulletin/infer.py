@@ -57,15 +57,40 @@ def years_to(trade_date: date, expiry: date) -> float:
     return cal.business_days_between(trade_date, expiry) / 252
 
 
-def forward_curve(rows) -> dict[str, float]:
-    """Futures price per futures month, read off monthly OG rows (side printed)."""
-    samples = defaultdict(list)
+EXPIRING_MIN_SETTLE = 1.0  # in the money by at least this much: intrinsic is unambiguous
+
+
+def forward_curve(rows, trade_date: date | None = None) -> dict[str, float]:
+    """Futures price per futures month, read off monthly OG rows (side printed).
+
+    On a monthly expiry date that month's options settle at intrinsic (delta 1), so
+    Black-76 gives nothing; the in-the-money ones give the futures settlement exactly:
+    strike + premium for a call, strike - premium for a put. Without this the futures
+    month of an expiring monthly has no forward on its own expiry date, and backtest
+    pairs expiring that day can't be scored.
+    """
+    samples, expiring = defaultdict(list), defaultdict(list)
     for r in rows:
-        if r.product_code in ("OG CALL", "OG PUT") and r.delta and 0.2 < r.delta < 0.8:
+        if r.product_code not in ("OG CALL", "OG PUT") or r.settle is None:
+            continue
+        month = cal.futures_month(r.contract_month)
+        if r.delta and 0.2 < r.delta < 0.8:
             solved = black76.implied_forward(r.side, r.strike, r.settle, r.delta)
             if solved:
-                samples[cal.futures_month(r.contract_month)].append(solved[0])
-    return {m: statistics.median(v) for m, v in samples.items() if len(v) >= 5}
+                samples[month].append(solved[0])
+        elif (
+            trade_date is not None
+            and cal.monthly_expiry(r.contract_month) == trade_date
+            and r.delta is not None
+            and r.delta >= EXPIRED_DELTA
+            and r.settle >= EXPIRING_MIN_SETTLE
+        ):
+            expiring[month].append(r.strike + r.settle if r.side == "C" else r.strike - r.settle)
+    curve = {m: statistics.median(v) for m, v in samples.items() if len(v) >= 5}
+    for m, v in expiring.items():
+        if m not in curve and len(v) >= 3:
+            curve[m] = statistics.median(v)
+    return curve
 
 
 def reference_smile(rows, trade_date: date, curve: dict[str, float]) -> list[tuple[float, float]]:
@@ -128,6 +153,39 @@ def _hypotheses(row, trade_date, candidates, curve, smile, scale):
     return sorted(out, key=lambda h: h[0])
 
 
+def assign(hyps: dict[int, list[tuple]]) -> dict[int, tuple]:
+    """One (side, expiry) per row and each used once per strike: as many rows as
+    possible, then the lowest total score. Taking the best score first (greedy) can
+    strand a row whose only fit was taken by a row that had another.
+
+    `hyps[i]` are row i's hypotheses, `h[0]` the score and `(h[1], h[2])` the key.
+    Exact by dynamic programming over the set of keys used, at most 3 expiries x 2
+    sides, so 64 states per row.
+    """
+    rows = list(hyps)
+    keys = sorted({(h[1], h[2]) for hs in hyps.values() for h in hs})
+    bit = {k: 1 << n for n, k in enumerate(keys)}
+    memo: dict[tuple[int, int], tuple[int, float, tuple]] = {}
+
+    def best(n: int, used: int) -> tuple[int, float, tuple]:
+        """(rows assigned, total score, choices) for rows[n:] given keys `used`."""
+        if n == len(rows):
+            return 0, 0.0, ()
+        if (n, used) not in memo:
+            count, score, picks = best(n + 1, used)
+            options = [(count, score, (None, *picks))]
+            for h in hyps[rows[n]]:
+                b = bit[(h[1], h[2])]
+                if not used & b:
+                    c, s, p = best(n + 1, used | b)
+                    options.append((c + 1, s + h[0], (h, *p)))
+            memo[(n, used)] = min(options, key=lambda o: (-o[0], o[1]))
+        return memo[(n, used)]
+
+    _, _, picks = best(0, 0)
+    return {i: h for i, h in zip(rows, picks, strict=True) if h is not None}
+
+
 def _intrinsic_side(row, curve, expiry: date) -> str | None:
     """An option settling at intrinsic on its last day: whichever side matches."""
     forward = curve.get(cal.underlying_for(expiry))
@@ -143,7 +201,7 @@ def _intrinsic_side(row, curve, expiry: date) -> str | None:
 def infer(rows, trade_date: date) -> list[Inference]:
     """One Inference per row, same order. `rows` are one bulletin's OptionRows."""
     cal.require_covered(trade_date)  # fails the pipeline (and emails) instead of guessing
-    curve = forward_curve(rows)
+    curve = forward_curve(rows, trade_date)
     smile = reference_smile(rows, trade_date, curve)
     result: list[Inference | None] = [None] * len(rows)
     weekly = defaultdict(list)  # (product, month) -> row indexes
@@ -210,12 +268,7 @@ def infer(rows, trade_date: date) -> list[Inference]:
                 else []
                 for i in strike_idxs
             }
-            ranked = sorted((h[0], i, h) for i in strike_idxs for h in hyps[i])
-            used, chosen = set(), {}
-            for _, i, h in ranked:
-                if i not in chosen and (h[1], h[2]) not in used:
-                    used.add((h[1], h[2]))
-                    chosen[i] = h
+            chosen = assign(hyps)
             for i in strike_idxs:
                 result[i] = _resolve(
                     rows[i], chosen.get(i), hyps[i], curve, live, expiring, expired_before

@@ -135,9 +135,13 @@ days to expiry. A simulation test checks that a correctly priced band scores 68%
 
 A pair is scored only when the expiry date's bulletin gives a forward for the
 expiry's futures month. On the day a monthly option expires, that month's options
-settle at intrinsic, so they give no forward, and the futures it is on usually has no
-later live option either: pairs expiring that day are not scored. Check this before
-reading a hit rate as covering every expiry:
+settle at intrinsic and Black-76 can't read a forward from them; the in-the-money
+ones give the futures settlement exactly instead (strike + premium for a call,
+strike - premium for a put), so pairs expiring that day are scored too, against
+the median of those. The outcome comes from `silver.option_series`, which keeps the
+expiring options, rather than from `expiry_levels`, which holds live expiries only.
+A bulletin that doesn't list the expiring options leaves those pairs unscored. Check
+coverage before reading a hit rate as covering every expiry:
 
     SELECT l.expiry, count(*) AS pairs, count(o.expiry) AS scored
     FROM gold.expiry_levels l
@@ -207,7 +211,9 @@ Black-76:
 3. Each row is scored under every (side, expiry): with the forward fixed, the
    premium gives a volatility, the model delta must match the printed delta, and
    the volatility must sit near the monthly smile. Each (side, expiry) is used once
-   per strike.
+   per strike, and the rows of a strike are assigned together: as many as possible,
+   then the lowest total score (`infer.assign`), rather than best score first, which
+   could leave a row without the one fit it had.
 
 Check against an independent source: for the Wednesday 2026-11-11 expiry, open
 interest summed over strikes 3900-4185 comes out at **653 calls / 1,157 puts**,
