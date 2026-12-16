@@ -117,3 +117,24 @@ def test_series_expired_earlier_in_the_block_are_labelled_expired():
                         "settle": 42.0, "delta": None, "open_interest": 0})  # fmt: skip
     result = infer(monthly + [gone], friday)[-1]
     assert (result.method, result.expiry, result.side) == ("expired", date(2026, 11, 12), None)
+
+
+def test_expiry_with_no_settlement_left_gets_no_vol_instead_of_crashing(monkeypatch):
+    # Zero business days to expiry must not divide by zero years: the row keeps its
+    # printed side and expiry and gets no vol, and the rest of the bulletin still infers.
+    import cme_bulletin.infer as inf
+
+    monthly = [
+        row(f"OG {name}", month, side, k, cal.monthly_expiry(month))
+        for month in ("DEC26", "JAN27")
+        for side, name in (("C", "CALL"), ("P", "PUT"))
+        for k in range(3800, 4250, 25)
+    ]
+    friday = row("OG2 CALL", "NOV26", "C", 4000, date(2026, 11, 13))
+    real = inf.years_to
+    monkeypatch.setattr(
+        inf, "years_to", lambda t, e: 0.0 if e == date(2026, 11, 13) else real(t, e)
+    )
+    out = infer(monthly + [friday], TRADE_DATE)
+    assert (out[-1].side, out[-1].expiry, out[-1].implied_vol) == ("C", date(2026, 11, 13), None)
+    assert all(o.implied_vol is not None for o in out[:-1] if o.forward)

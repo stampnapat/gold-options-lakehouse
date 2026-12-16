@@ -40,6 +40,34 @@ def test_friday_weeklies_are_nth_friday():
     assert cal.weekly_expiries("OG1 CALL", "DEC26") == [date(2026, 12, 4)]
 
 
+@pytest.mark.parametrize(
+    ("code", "month", "expiry"),
+    [
+        ("OG1 CALL", "APR26", date(2026, 4, 2)),  # Good Friday
+        ("OG3 PUT", "JUN26", date(2026, 6, 18)),  # Juneteenth
+        ("OG4 CALL", "DEC26", date(2026, 12, 24)),  # Christmas
+    ],
+)
+def test_holiday_friday_weekly_expires_the_business_day_before(code, month, expiry):
+    assert cal.weekly_expiries(code, month) == [expiry]
+
+
+def _contract_months():
+    year, month = min(cal.CME_HOLIDAYS).year, 1
+    while date(year, month, 1) <= cal.HOLIDAYS_COVERED_THROUGH:
+        yield f"{cal.MONTHS[month - 1]}{year % 100:02d}"
+        year, month = year + (month == 12), month % 12 + 1
+
+
+@pytest.mark.parametrize("month", list(_contract_months()))
+def test_every_weekly_expiry_is_a_business_day(month):
+    codes = ["GWM MON", "GWT TUE", "GWW WED", "GWR THU"]
+    codes += [f"OG{n} CALL" for n in range(1, 6)]
+    for code in codes:
+        for d in cal.weekly_expiries(code, month):
+            assert cal.is_business_day(d), (code, month, d)
+
+
 def test_underlying_switches_after_the_monthly_expiry():
     assert cal.underlying_for(date(2026, 11, 18)) == "DEC26"
     assert cal.underlying_for(date(2026, 11, 25)) == "FEB27"

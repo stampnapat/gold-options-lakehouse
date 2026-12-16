@@ -112,6 +112,8 @@ def _hypotheses(row, trade_date, candidates, curve, smile, scale):
         if forward is None:
             continue
         t = years_to(trade_date, expiry)
+        if t <= 0:
+            continue  # no settlement left before expiry: no vol to fit
         for side in "CP":
             v = black76.implied_v(side, forward, row.strike, row.settle)
             if v is None:
@@ -154,9 +156,10 @@ def infer(rows, trade_date: date) -> list[Inference]:
             underlying = cal.underlying_for(expiry) if expiry else None
             forward = curve.get(underlying)
             sigma = None
-            if forward and r.settle and expiry and expiry > trade_date:
+            t = years_to(trade_date, expiry) if expiry else 0.0
+            if forward and r.settle and t > 0:
                 v = black76.implied_v(r.side, forward, r.strike, r.settle)
-                sigma = v / math.sqrt(years_to(trade_date, expiry)) if v else None
+                sigma = v / math.sqrt(t) if v else None
             result[i] = Inference(
                 r.side, expiry, underlying, forward, sigma, None, None, None, "printed"
             )
