@@ -41,15 +41,21 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
 
 1. Download *Metals Option Products - PG 64* from the Daily Bulletin page (the page
    keeps only the previous trade date, so a missed day is lost).
-2. Upload it; the file is renamed from its own header to `<trade_date>_<FINAL|PRELIMINARY>.pdf`:
+2. Upload it; the file is renamed from its own header to
+   `<trade_date>_<FINAL|PRELIMINARY>_<bulletin number>.pdf`, so a corrected FINAL gets
+   its own file and silver keeps the higher number:
    `.venv/bin/python scripts/upload_bulletin.py ~/Downloads/Section64_*.pdf`
+   (`--profile` picks the CLI profile, default `DEFAULT`; `--force` uploads a corrected
+   bulletin next to a file named before numbers were added)
 3. Nothing else: the job `gold_options_refresh_dev` has a **file-arrival trigger** on
    the landing folder and refreshes the pipeline within about a minute of the upload.
    Auto Loader ingests only files it has not seen before, so a manual
    `databricks bundle run gold_options -t dev` is always safe too.
 4. The job then runs `src/checks/parse_quality.sql`, which fails the job (and sends
    the failure email) if a bulletin TOTAL differs from the rows parsed under it, a
-   gold line was rejected, or a PDF produced no rows at all. The pipeline's own
+   gold line was rejected, or a PDF produced no rows at all. The email only says the
+   run failed; which check fired, with counts and what to do, is in the
+   `check_parse_quality` task's run output. The pipeline's own
    expectations only warn, so this is what turns a dropped or misread row into an
    alert (a misread strike or premium still adds up, so the tests guard those).
 5. A missed upload is caught too: the job `gold_options_freshness_dev` runs at 10:00

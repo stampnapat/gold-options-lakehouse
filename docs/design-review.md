@@ -53,8 +53,10 @@ def require_covered(trade_date: date) -> None:
         raise CalendarNotCovered(f"... add next year's CME holidays ...")
 ```
 
-A failed silver refresh fails the job, and the job sends an email. That email arrives
-around late October 2027, two months before the first wrong number would. The raise fails the whole silver view, so gold doesn't refresh
+A failed silver refresh fails the job, and the job sends an email. The email says only
+that the run failed (serverless failure emails carry no error text); the
+`CalendarNotCovered` message naming the list to extend is in the pipeline update's
+event log. That email arrives around late October 2027, two months before the first wrong number would. The raise fails the whole silver view, so gold doesn't refresh
 either. This is a deliberate hard stop: nothing refreshes until the list is extended, because a
 stale day is better than a wrong one. A CI test fails a quarter before the list ends,
 as an earlier reminder.
@@ -120,6 +122,9 @@ the failure emails, in any of three cases:
 - **A line was rejected.**
 - **A PDF produced no rows at all.** This catches a new bulletin layout, which would
   pass the other two checks with nothing to compare.
+
+The email itself says only that the run failed. The counts and the next step, which
+`raise_error` formats, are in the task's run output, one click from the email.
 
 The totals cover open interest, so the check catches dropped rows, duplicated rows and
 misread OI. A strike, premium or delta read wrongly would still add up, so it is not

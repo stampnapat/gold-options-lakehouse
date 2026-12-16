@@ -2,10 +2,12 @@ bundle:
   name: gold_options_lakehouse
 
 # The parser ships to the pipeline as a wheel, so Spark workers can import it.
+# dist/ is emptied first: uv build keeps old wheels, and resources install
+# ../dist/*.whl, so a version bump would otherwise ship every old version too.
 artifacts:
   cme_bulletin:
     type: whl
-    build: uv build --wheel
+    build: rm -rf dist && uv build --wheel
     path: .
 
 include:

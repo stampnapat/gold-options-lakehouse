@@ -64,3 +64,26 @@ def test_outcome_row_marks_an_uncovered_window_as_unknown():
     assert macro_columns([]) == {"macro_event_count": 0, "macro_events": None}
     cpi = _find("CPI", "2026-11-10")
     assert macro_columns([cpi]) == {"macro_event_count": 1, "macro_events": "CPI (Oct 2026)"}
+
+
+def test_event_list_covers_the_next_quarter():
+    """Fails in CI about a quarter before backtest windows turn NULL, as a reminder."""
+    from datetime import timedelta
+
+    assert date.today() + timedelta(days=90) <= COVERED_UNTIL, (
+        "Add the next FOMC, CPI, NFP and PCE dates to cme_bulletin/macro_events.py "
+        "and move COVERED_UNTIL"
+    )
+
+
+def test_every_month_up_to_covered_until_has_its_monthly_releases():
+    """Raising COVERED_UNTIL without adding the dates would count missing releases as none."""
+    months = {}
+    for e in EVENTS:
+        months.setdefault(e.event, set()).add((e.release_date.year, e.release_date.month))
+    monthly = ("CPI", "NFP", "PCE")
+    year, month = max(min(months[k]) for k in monthly)
+    while (year, month) <= (COVERED_UNTIL.year, COVERED_UNTIL.month):
+        for kind in monthly:
+            assert (year, month) in months[kind], f"no {kind} release in {year}-{month:02d}"
+        year, month = year + (month == 12), month % 12 + 1
