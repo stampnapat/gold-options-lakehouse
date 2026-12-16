@@ -10,11 +10,30 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from cme_bulletin.calendar import is_business_day
+from cme_bulletin.calendar import (
+    HOLIDAYS_COVERED_THROUGH,
+    CalendarNotCovered,
+    is_business_day,
+)
+
+
+def require_covered(today: date) -> None:
+    """Refuse to name an expected bulletin from days CME_HOLIDAYS does not cover.
+
+    Past the list's end every weekday looks like a business day, so a holiday would be
+    reported as a missing bulletin every day, with no way to clear it.
+    """
+    if today - timedelta(days=1) > HOLIDAYS_COVERED_THROUGH:
+        raise CalendarNotCovered(
+            f"CME_HOLIDAYS ends {HOLIDAYS_COVERED_THROUGH}, so the freshness check cannot "
+            f"tell a holiday from a missing bulletin on {today}: add next year's CME "
+            "holidays to cme_bulletin/calendar.py"
+        )
 
 
 def expected_trade_date(today: date) -> date:
     """The latest trade date whose bulletin should be uploaded by `today`."""
+    require_covered(today)
     d = today - timedelta(days=1)
     while not is_business_day(d):
         d -= timedelta(days=1)
@@ -51,7 +70,22 @@ def freshness_message(latest: date | None, today: date) -> str | None:
 
 
 def freshness_status(latest: date | None, today: date) -> dict:
-    """One row for ops.bulletin_freshness; `message` is None when up to date."""
+    """One row for ops.bulletin_freshness; `message` is None when up to date.
+
+    An uncovered calendar is reported in `message` rather than raised: the alert puts
+    the message in the email, while a failed task's email would not say why.
+    """
+    try:
+        require_covered(today)
+    except CalendarNotCovered as e:
+        return {
+            "today": today,
+            "latest_trade_date": latest,
+            "expected_trade_date": None,
+            "missing_days": None,
+            "lost_days": None,
+            "message": str(e),
+        }
     missing = None if latest is None else len(missing_trade_dates(latest, today))
     return {
         "today": today,

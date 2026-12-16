@@ -6,27 +6,35 @@ resources:
     bulletin_freshness:
       display_name: gold_options_bulletin_freshness_${bundle.target}
       warehouse_id: ${var.warehouse_id}
+      # "Stale" means no row for today's New York date, not an age in hours: the job
+      # runs at 10:00 and this alert at 10:30, so a skipped run is caught the same day.
+      # The one-row `now_ny` keeps a result row (and the message) when the table is empty.
       query_text: |
-        WITH latest AS (
-          SELECT max(checked_at) AS checked_at, max_by(message, checked_at) AS message
+        WITH now_ny AS (
+          SELECT to_date(convert_timezone('America/New_York', current_timestamp())) AS ny_today
+        ),
+        latest AS (
+          SELECT checked_at, today, message
           FROM ${var.catalog}.ops.bulletin_freshness
+          ORDER BY checked_at DESC
+          LIMIT 1
         )
         SELECT
           CASE
-            WHEN checked_at IS NULL OR checked_at < current_timestamp() - INTERVAL 26 HOURS
+            WHEN l.checked_at IS NULL OR l.today < n.ny_today OR l.message IS NOT NULL
               THEN 1
-            WHEN message IS NOT NULL THEN 1
             ELSE 0
           END AS needs_action,
           CASE
-            WHEN checked_at IS NULL
+            WHEN l.checked_at IS NULL
               THEN 'The freshness check has never written a status row.'
-            WHEN checked_at < current_timestamp() - INTERVAL 26 HOURS
-              THEN 'The freshness check has not run since ' || cast(checked_at AS STRING)
-                   || '. Check the job gold_options_freshness.'
-            ELSE coalesce(message, 'Latest bulletin is loaded.')
+            WHEN l.today < n.ny_today
+              THEN 'The freshness check has not run today; check the job '
+                   || 'gold_options_freshness. Its last run (' || cast(l.today AS STRING)
+                   || ') said: ' || coalesce(l.message, 'latest bulletin loaded.')
+            ELSE coalesce(l.message, 'Latest bulletin is loaded.')
           END AS message
-        FROM latest
+        FROM now_ny n LEFT JOIN latest l ON true
       evaluation:
         source:
           name: needs_action

@@ -43,7 +43,7 @@ resources:
       description: Record whether the previous business day's bulletin has been uploaded.
       schedule:
         # Every day, so a missing row means the check itself didn't run (the alert
-        # treats a row older than 26 hours as a failure too).
+        # fires when there is no row for today's New York date).
         quartz_cron_expression: "0 0 10 * * ?"
         timezone_id: America/New_York
         pause_status: UNPAUSED

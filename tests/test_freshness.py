@@ -1,6 +1,8 @@
 """Which bulletin should already be uploaded, and what to say when it isn't."""
 
-from datetime import date
+from datetime import date, timedelta
+
+import pytest
 
 from gold_options.freshness import expected_trade_date, freshness_message, missing_trade_dates
 
@@ -61,3 +63,27 @@ def test_status_row_for_an_empty_table():
     row = freshness_status(None, today=date(2026, 11, 26))
     assert row["latest_trade_date"] is None and row["missing_days"] is None
     assert "no bulletin" in row["message"]
+
+
+def test_last_covered_day_still_resolves():
+    from cme_bulletin.calendar import HOLIDAYS_COVERED_THROUGH
+
+    day_after = HOLIDAYS_COVERED_THROUGH + timedelta(days=1)
+    assert expected_trade_date(day_after) <= HOLIDAYS_COVERED_THROUGH
+
+
+def test_past_the_holiday_list_refuses_to_guess():
+    from cme_bulletin.calendar import HOLIDAYS_COVERED_THROUGH, CalendarNotCovered
+
+    today = HOLIDAYS_COVERED_THROUGH + timedelta(days=18)
+    with pytest.raises(CalendarNotCovered):
+        expected_trade_date(today)
+
+
+def test_status_row_past_the_holiday_list_names_the_fix():
+    from cme_bulletin.calendar import HOLIDAYS_COVERED_THROUGH
+    from gold_options.freshness import freshness_status
+
+    row = freshness_status(date(2027, 12, 30), today=HOLIDAYS_COVERED_THROUGH + timedelta(days=18))
+    assert row["expected_trade_date"] is None and row["missing_days"] is None
+    assert "CME_HOLIDAYS" in row["message"]

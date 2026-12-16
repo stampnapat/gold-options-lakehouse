@@ -36,6 +36,9 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    Free Edition the API cannot create a catalog on Default Storage.
 3. Create a local environment: `uv venv --python 3.12 && uv pip install -e ".[dev]"`
 4. Deploy schemas, the landing volume and the pipeline: `databricks bundle deploy -t dev`
+5. Run the freshness check once, so `ops.bulletin_freshness` exists before the alert's
+   first evaluation (the job creates the table; until then the alert errors):
+   `databricks bundle run gold_options_freshness -t dev`
 
 ## Daily routine
 
@@ -57,8 +60,9 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    SQL alert `gold_options_bulletin_freshness_dev` emails you when the previous CME
    business day's bulletin isn't loaded. The email names the bulletin that can still be
    downloaded that day and how many earlier ones are already gone. It repeats daily
-   until the upload, then sends one "OK". It also fires if the check itself stops
-   running.
+   until the upload, then sends one "OK". It also fires, with the last result, on a day
+   the check did not run. Once `CME_HOLIDAYS` no longer covers yesterday, the email asks
+   for next year's holidays instead of guessing which days had a bulletin.
 
 ## Dashboard
 
