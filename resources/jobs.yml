@@ -51,9 +51,9 @@ resources:
       tasks:
         - task_key: check_bulletin_freshness
           environment_key: default
-          # Serverless retries a failed task once by default ("auto optimization"); a
-          # retry can't make the file appear, it would only send the email twice.
-          disable_auto_optimization: true
+          # Auto optimization stays on: the task now fails only on a real error (a
+          # missing bulletin is a status row, not a failure), and serverless retrying
+          # it once can get past a transient one before the 10:30 alert reads the row.
           spark_python_task:
             python_file: ../src/checks/freshness.py
             parameters: ["--catalog", "${var.catalog}"]

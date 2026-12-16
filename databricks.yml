@@ -39,3 +39,18 @@ targets:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: gold_options_prod
+    # No bulletins are uploaded to prod yet, so its schedules and file trigger stay
+    # paused; otherwise the freshness alert would email "no bulletin loaded" daily.
+    # (An explicit pause_status in resources/ wins over presets, so each is set here.)
+    resources:
+      jobs:
+        gold_options_refresh:
+          trigger:
+            pause_status: PAUSED
+        gold_options_freshness:
+          schedule:
+            pause_status: PAUSED
+      alerts:
+        bulletin_freshness:
+          schedule:
+            pause_status: PAUSED
