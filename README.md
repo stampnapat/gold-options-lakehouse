@@ -125,11 +125,25 @@ flowchart LR
 
 ### Backtest
 
-Each set of levels is scored against the futures settlement read from the bulletin
-**of the expiry date itself**; the levels only ever come from an earlier bulletin,
-so nothing from the future leaks in. Every (bulletin, expiry) pair with an
-expiry-date bulletin is used, and results are split by days to expiry. A
-simulation test checks that a correctly priced band scores 68% / 95%.
+Each set of levels is scored against the futures price on the expiry date, taken from
+the bulletin **of the expiry date itself**; the levels only ever come from an earlier
+bulletin, so nothing from the future leaks in. Section 64 prints option settlements,
+not the futures settlement, so that price is the forward implied by the expiry date's
+own monthly options (the same median used for the forward curve). It is a modeled
+value from that day's option premiums, not a printed settlement. Results are split by
+days to expiry. A simulation test checks that a correctly priced band scores 68% / 95%.
+
+A pair is scored only when the expiry date's bulletin gives a forward for the
+expiry's futures month. On the day a monthly option expires, that month's options
+settle at intrinsic, so they give no forward, and the futures it is on usually has no
+later live option either: pairs expiring that day are not scored. Check this before
+reading a hit rate as covering every expiry:
+
+    SELECT l.expiry, count(*) AS pairs, count(o.expiry) AS scored
+    FROM gold.expiry_levels l
+    JOIN (SELECT DISTINCT trade_date FROM gold.expiry_levels) d ON d.trade_date = l.expiry
+    LEFT JOIN gold.backtest_outcomes o USING (trade_date, expiry)
+    GROUP BY 1 ORDER BY 1;
 
 **Macro releases.** Each pair also lists the US releases priced into a
 settlement between the levels and the expiry (`macro_events`, `macro_event_count`),
@@ -150,7 +164,10 @@ month of uninterrupted bulletins before they mean anything.
 
 Levels are computed by `src/options_math/levels.py` (pure Python, unit tested).
 Vols are annualized on business days / 252; SD bands are lognormal around the
-forward. GEX assumes dealers are long calls and short puts (the common public
+forward. Black-76 is used undiscounted (the bulletin gives no rate). That is well
+under a tick for a weekly, but a forward read off a monthly option two to three
+months out is biased by about r·T·F/2, a few points, in opposite directions for calls
+and puts; the median over both sides mostly cancels it when they are balanced. GEX assumes dealers are long calls and short puts (the common public
 convention), so it shows positioning, not a known dealer book.
 
 **After changing the parser** (`section64.py`), re-parse every bulletin. The bronze
