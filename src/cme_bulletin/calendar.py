@@ -133,5 +133,10 @@ def weekly_expiries(product_code: str, contract_month: str) -> list[date]:
     if root.startswith("OG") and root[2:].isdigit():  # OG1..OG5: nth Friday
         fridays = [d for d in days if d.weekday() == 4]
         n = int(root[2:])
-        return [fridays[n - 1]] if n <= len(fridays) else []
+        if n > len(fridays):
+            return []
+        d = fridays[n - 1]
+        while not is_business_day(d):  # a holiday Friday expires the business day before
+            d -= timedelta(days=1)
+        return [d]
     return []

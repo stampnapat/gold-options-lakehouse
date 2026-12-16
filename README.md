@@ -36,6 +36,9 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    Free Edition the API cannot create a catalog on Default Storage.
 3. Create a local environment: `uv venv --python 3.12 && uv pip install -e ".[dev]"`
 4. Deploy schemas, the landing volume and the pipeline: `databricks bundle deploy -t dev`
+5. Run the freshness check once, so `ops.bulletin_freshness` exists before the alert's
+   first evaluation (the job creates the table; until then the alert errors):
+   `databricks bundle run gold_options_freshness -t dev`
 
 ## Daily routine
 
@@ -52,10 +55,14 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    gold line was rejected, or a PDF produced no rows at all. The pipeline's own
    expectations only warn, so this is what turns a dropped or misread row into an
    alert (a misread strike or premium still adds up, so the tests guard those).
-5. A missed upload is caught too: the job `gold_options_freshness_dev` runs at 10:00
-   New York time, Tuesday to Saturday, and fails (emailing you) when the previous CME
-   business day's bulletin isn't loaded. Its message names the bulletin that can still
-   be downloaded that day and how many earlier ones are already gone.
+5. A missed upload is caught too. The job `gold_options_freshness_dev` runs every day
+   at 10:00 New York time and appends a row to `ops.bulletin_freshness`. At 10:30 the
+   SQL alert `gold_options_bulletin_freshness_dev` emails you when the previous CME
+   business day's bulletin isn't loaded. The email names the bulletin that can still be
+   downloaded that day and how many earlier ones are already gone. It repeats daily
+   until the upload, then sends one "OK". It also fires, with the last result, on a day
+   the check did not run. Once `CME_HOLIDAYS` no longer covers yesterday, the email asks
+   for next year's holidays instead of guessing which days had a bulletin.
 
 ## Dashboard
 
