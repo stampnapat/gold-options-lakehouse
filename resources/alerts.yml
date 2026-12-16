@@ -1,0 +1,59 @@
+# Emails the freshness message itself. A failed serverless task's email only says
+# "Workload failed, see run output", so the job records a status row instead and this
+# alert puts its message in the email.
+resources:
+  alerts:
+    bulletin_freshness:
+      display_name: gold_options_bulletin_freshness_${bundle.target}
+      warehouse_id: ${var.warehouse_id}
+      # "Stale" means no row for today's New York date, not an age in hours: the job
+      # runs at 10:00 and this alert at 10:30, so a skipped run is caught the same day.
+      # The one-row `now_ny` keeps a result row (and the message) when the table is empty.
+      query_text: |
+        WITH now_ny AS (
+          SELECT to_date(convert_timezone('America/New_York', current_timestamp())) AS ny_today
+        ),
+        latest AS (
+          SELECT checked_at, today, message
+          FROM ${var.catalog}.ops.bulletin_freshness
+          ORDER BY checked_at DESC
+          LIMIT 1
+        )
+        SELECT
+          CASE
+            WHEN l.checked_at IS NULL OR l.today < n.ny_today OR l.message IS NOT NULL
+              THEN 1
+            ELSE 0
+          END AS needs_action,
+          CASE
+            WHEN l.checked_at IS NULL
+              THEN 'The freshness check has never written a status row.'
+            WHEN l.today < n.ny_today
+              THEN 'The freshness check has not run today; check the job '
+                   || 'gold_options_freshness. Its last run (' || cast(l.today AS STRING)
+                   || ') said: ' || coalesce(l.message, 'latest bulletin loaded.')
+            ELSE coalesce(l.message, 'Latest bulletin is loaded.')
+          END AS message
+        FROM now_ny n LEFT JOIN latest l ON true
+      evaluation:
+        source:
+          name: needs_action
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 72000  # remind again each day while it stays unresolved
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      custom_summary: "Gold options: {{ALERT_STATUS}} - bulletin upload"
+      custom_description: |
+        {{QUERY_RESULT_TABLE}}
+
+        Upload with scripts/upload_bulletin.py. {{ALERT_URL}}
+      schedule:
+        quartz_cron_schedule: "0 30 10 * * ?"  # 30 minutes after the job
+        timezone_id: America/New_York
+        pause_status: UNPAUSED

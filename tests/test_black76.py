@@ -37,3 +37,20 @@ def test_sd_move_is_lognormal():
         (4000 * (math.exp(-2 * v) - 1), 4000 * (math.exp(2 * v) - 1))
     )
     assert -down < up  # the up move is larger, as in the CME SD table
+
+
+def test_reference_values():
+    # F=4000, K=4050, v=0.03: d1 = (ln(F/K) + v^2/2) / v, d2 = d1 - v, values from
+    # N(d1), N(d2) and n(d1) computed by hand outside the code under test.
+    f, k, v = 4000, 4050, 0.03
+    assert black76.price("C", f, k, v) == pytest.approx(27.2418787, abs=1e-6)
+    assert black76.price("P", f, k, v) == pytest.approx(77.2418787, abs=1e-6)
+    assert black76.delta("C", f, k, v) == pytest.approx(0.3449157, abs=1e-6)
+    assert black76.delta("P", f, k, v) == pytest.approx(0.6550843, abs=1e-6)  # unsigned
+    assert black76.gamma(f, k, v) == pytest.approx(3.0700412e-3, rel=1e-6)
+
+
+def test_gamma_is_the_slope_of_delta():
+    f, k, v, h = 4000, 4050, 0.03, 0.01
+    slope = (black76.delta("C", f + h, k, v) - black76.delta("C", f - h, k, v)) / (2 * h)
+    assert black76.gamma(f, k, v) == pytest.approx(slope, rel=1e-6)

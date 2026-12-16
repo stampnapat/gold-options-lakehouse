@@ -60,6 +60,14 @@ def test_bulletin_header():
                 "oi_chg": -45,
             },
         ),
+        (  # no settlement printed: settle and its change are both "----"
+            f"3200 {EMPTY} ---- ---- ---- ---- ---- ---- ---- 7 UNCH",
+            {"settle": None, "settle_chg": None, "delta": None, "open_interest": 7},
+        ),
+        (  # open interest and its change printed as "----"
+            f"3250 {EMPTY} 2.00 UNCH .0500 ---- 4 ---- ---- ---- ----",
+            {"outcry_vol": 4, "globex_vol": 0, "open_interest": 0, "oi_chg": 0},
+        ),
     ],
 )
 def test_parse_strike_row(text, expected):
@@ -166,3 +174,11 @@ def test_parser_version_is_a_fingerprint_of_the_parser_source():
 
     source = Path(section64.__file__).read_bytes()
     assert section64.PARSER_VERSION == hashlib.sha256(source).hexdigest()[:12]
+
+
+@pytest.mark.parametrize("total", ["TOTAL 5159", "TOTAL 1640 UNCH 0", "TOTAL 1640 x 0"])
+def test_unreadable_total_is_rejected_not_raised(total):
+    block = ["OG1 PUT GOLD OPTIONS", "MAR26",
+             f"3000 {EMPTY} 1.00 UNCH .1000 ---- ---- ---- ---- 3 UNCH", total]  # fmt: skip
+    res = parse_lines(lines(*block))
+    assert res.totals == [] and [t for _, _, t in res.rejects] == [total]

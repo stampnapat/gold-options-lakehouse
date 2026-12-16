@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from options_math import levels
@@ -51,3 +53,35 @@ def test_expiry_levels_without_vol_skips_vol_fields():
     out = levels.expiry_levels([Strike(4000, call_oi=1, put_oi=3)], forward=4000, years=0.01)
     assert out["put_call_oi_ratio"] == 3
     assert "sd1_low" not in out
+
+
+def test_max_pain_tie_is_the_lowest_strike_in_any_order():
+    strikes = [Strike(100, call_oi=10), Strike(110, put_oi=10)]  # payout 100 at both
+    assert levels.max_pain(strikes) == levels.max_pain(strikes[::-1]) == 100
+
+
+def test_wall_tie_is_the_strike_nearest_the_forward_in_any_order():
+    strikes = [Strike(4060, call_oi=50), Strike(4050, call_oi=50)]
+    for order in (strikes, strikes[::-1]):
+        assert levels.walls(order, low=3900, high=4100, forward=4000)["call_wall"] == 4050
+
+
+def test_gex_is_dollars_of_futures_delta_per_one_percent_move():
+    # One call, 100 oz: gamma * OI * 100 * F^2 * 1%, with gamma = n(d1) / (F v)
+    # written out here, not taken from black76.
+    years, iv, f = 5 / 252, 0.2, 4000.0
+    v = iv * math.sqrt(years)
+    gamma = math.exp(-((v / 2) ** 2) / 2) / math.sqrt(2 * math.pi) / (f * v)
+    expected = gamma * 1 * 100 * f * f * 0.01
+    one = levels.gex_at([Strike(4000, call_oi=1, call_iv=iv)], f, years, iv)
+    assert one == pytest.approx(expected, rel=1e-9)
+    assert one == pytest.approx(56_638.6, abs=0.1)
+    two = levels.gex_at([Strike(4000, call_oi=2, call_iv=iv)], f, years, iv)
+    assert two == pytest.approx(2 * one)
+    # Close to the real change in dollar delta over a +1% move (curvature aside).
+    up = f * 1.01
+    d0 = levels.black76.delta("C", f, 4000, v) * 100 * f
+    d1 = levels.black76.delta("C", up, 4000, v) * 100 * up
+    assert one == pytest.approx(
+        d1 - d0 - levels.black76.delta("C", f, 4000, v) * 100 * f * 0.01, rel=0.05
+    )

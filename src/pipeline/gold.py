@@ -30,8 +30,8 @@ def strike_profile():
     by_strike = series.groupBy("trade_date", "expiry", "strike").agg(
         # "OG3 PUT" / "OG3 CALL" -> "OG3": this row covers both sides.
         F.first(F.regexp_replace("product_code", " (PUT|CALL)$", "")).alias("product_code"),
-        F.first("underlying").alias("underlying"),
-        F.first("forward").alias("forward"),
+        F.first("underlying", ignorenulls=True).alias("underlying"),
+        F.first("forward", ignorenulls=True).alias("forward"),
         F.coalesce(_side("open_interest", "C"), F.lit(0)).alias("call_oi"),
         F.coalesce(_side("open_interest", "P"), F.lit(0)).alias("put_oi"),
         _side("oi_chg", "C").alias("call_oi_chg"),
@@ -78,7 +78,13 @@ def backtest_outcomes():
     levels = spark.read.table(f"{CATALOG}.gold.expiry_levels")  # noqa: F821
     # Settlement of each futures month on each bulletin date: the forward curve
     # read off that day's monthly options.
-    settles = levels.groupBy("trade_date", "underlying").agg(F.first("forward").alias("settle"))
+    # max, not first: the forward is one value per futures month and day, and first()
+    # without an order may pick a NULL row.
+    settles = (
+        levels.where("forward IS NOT NULL")
+        .groupBy("trade_date", "underlying")
+        .agg(F.max("forward").alias("settle"))
+    )
     joined = levels.alias("l").join(
         settles.alias("s"),
         (F.col("s.trade_date") == F.col("l.expiry"))

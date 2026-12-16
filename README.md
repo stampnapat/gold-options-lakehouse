@@ -36,26 +36,39 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    Free Edition the API cannot create a catalog on Default Storage.
 3. Create a local environment: `uv venv --python 3.12 && uv pip install -e ".[dev]"`
 4. Deploy schemas, the landing volume and the pipeline: `databricks bundle deploy -t dev`
+5. Run the freshness check once, so `ops.bulletin_freshness` exists before the alert's
+   first evaluation (the job creates the table; until then the alert errors):
+   `databricks bundle run gold_options_freshness -t dev`
 
 ## Daily routine
 
 1. Download *Metals Option Products - PG 64* from the Daily Bulletin page (the page
    keeps only the previous trade date, so a missed day is lost).
-2. Upload it; the file is renamed from its own header to `<trade_date>_<FINAL|PRELIMINARY>.pdf`:
+2. Upload it; the file is renamed from its own header to
+   `<trade_date>_<FINAL|PRELIMINARY>_<bulletin number>.pdf`, so a corrected FINAL gets
+   its own file and silver keeps the higher number:
    `.venv/bin/python scripts/upload_bulletin.py ~/Downloads/Section64_*.pdf`
+   (`--profile` picks the CLI profile, default `DEFAULT`; `--force` uploads a corrected
+   bulletin next to a file named before numbers were added)
 3. Nothing else: the job `gold_options_refresh_dev` has a **file-arrival trigger** on
    the landing folder and refreshes the pipeline within about a minute of the upload.
    Auto Loader ingests only files it has not seen before, so a manual
    `databricks bundle run gold_options -t dev` is always safe too.
 4. The job then runs `src/checks/parse_quality.sql`, which fails the job (and sends
    the failure email) if a bulletin TOTAL differs from the rows parsed under it, a
-   gold line was rejected, or a PDF produced no rows at all. The pipeline's own
+   gold line was rejected, or a PDF produced no rows at all. The email only says the
+   run failed; which check fired, with counts and what to do, is in the
+   `check_parse_quality` task's run output. The pipeline's own
    expectations only warn, so this is what turns a dropped or misread row into an
    alert (a misread strike or premium still adds up, so the tests guard those).
-5. A missed upload is caught too: the job `gold_options_freshness_dev` runs at 10:00
-   New York time, Tuesday to Saturday, and fails (emailing you) when the previous CME
-   business day's bulletin isn't loaded. Its message names the bulletin that can still
-   be downloaded that day and how many earlier ones are already gone.
+5. A missed upload is caught too. The job `gold_options_freshness_dev` runs every day
+   at 10:00 New York time and appends a row to `ops.bulletin_freshness`. At 10:30 the
+   SQL alert `gold_options_bulletin_freshness_dev` emails you when the previous CME
+   business day's bulletin isn't loaded. The email names the bulletin that can still be
+   downloaded that day and how many earlier ones are already gone. It repeats daily
+   until the upload, then sends one "OK". It also fires, with the last result, on a day
+   the check did not run. Once `CME_HOLIDAYS` no longer covers yesterday, the email asks
+   for next year's holidays instead of guessing which days had a bulletin.
 
 ## Dashboard
 

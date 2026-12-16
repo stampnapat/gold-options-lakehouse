@@ -64,14 +64,14 @@ _COUNT = r"[\d,]+|----"
 _STRIKE_ROW = re.compile(
     rf"^(?P<strike>\d+(?:\.\d+)?)\s.*?"
     rf"(?P<settle>{_NUM}|----)\s+"
-    rf"(?P<settle_chg>UNCH|NEW|[+-]\s?{_NUM})\s+"
+    rf"(?P<settle_chg>UNCH|NEW|[+-]\s?{_NUM}|----)\s+"
     rf"(?P<delta>-?{_NUM}|----)\s+"
     rf"(?P<exercises>{_COUNT})\s+"
     rf"(?P<outcry_vol>{_COUNT})\s+"
     rf"(?P<globex_vol>{_COUNT})\s+"
     rf"(?P<pnt_vol>{_COUNT})\s+"
-    rf"(?P<oi>[\d,]+)\s+"
-    rf"(?P<oi_chg>UNCH|NEW|[+-]\s?[\d,]+)\s*$"
+    rf"(?P<oi>{_COUNT})\s+"
+    rf"(?P<oi_chg>UNCH|NEW|[+-]\s?[\d,]+|----)\s*$"
 )
 # A strike followed by a value or "----"; page furniture like "64 METALS ..." is not.
 _ROW_START = re.compile(r"^\d+(?:\.\d+)?\s+(?:----|[\d.])")
@@ -159,7 +159,9 @@ def parse_strike_row(text: str) -> dict | None:
     return {
         "strike": float(g["strike"]),
         "settle": None if g["settle"] == "----" else _signed(g["settle"]),
-        "settle_chg": _change(g["settle_chg"], unch=0.0, new=None),
+        "settle_chg": None
+        if g["settle_chg"] == "----"
+        else _change(g["settle_chg"], unch=0.0, new=None),
         "is_new": g["settle_chg"] == "NEW",
         "delta": None if g["delta"] == "----" else _signed(g["delta"]),
         "exercises": _count(g["exercises"]),
@@ -168,15 +170,22 @@ def parse_strike_row(text: str) -> dict | None:
         "pnt_vol": _count(g["pnt_vol"]),
         "open_interest": oi,
         # NEW means the whole open interest appeared today.
-        "oi_chg": int(_change(g["oi_chg"], unch=0, new=oi)),
+        "oi_chg": 0 if g["oi_chg"] == "----" else int(_change(g["oi_chg"], unch=0, new=oi)),
     }
 
 
-def _total_open_interest(rest: str) -> int:
+_TOTAL_OI = re.compile(rf"^(?:{_COUNT})$")
+_TOTAL_CHG = re.compile(r"^(?:UNCH|NEW|----|[+-]?[\d,]+)$")
+
+
+def _total_open_interest(rest: str) -> int | None:
     """`TOTAL <volumes...> <oi> <oi change>`. The change may be "+ 841", a bare 0,
-    or glued to the open interest by the PDF text layer ("791+ 39")."""
+    or glued to the open interest by the PDF text layer ("791+ 39"). None when the
+    line doesn't have that shape, so the caller can reject it."""
     rest = re.sub(r"(\d)([+-])", r"\1 \2", rest)
     tokens = re.sub(r"([+-])\s+(\d)", r"\1\2", rest).split()
+    if len(tokens) < 2 or not _TOTAL_OI.match(tokens[-2]) or not _TOTAL_CHG.match(tokens[-1]):
+        return None
     return _count(tokens[-2])
 
 
@@ -214,9 +223,11 @@ def parse_lines(lines: Iterable[tuple[int, int, str]]) -> ParseResult:
             continue
         if m := _TOTAL_ROW.match(text):
             if month is not None:
-                result.totals.append(
-                    BlockTotal(code, month, _total_open_interest(m["rest"]), block_oi)
-                )
+                total = _total_open_interest(m["rest"])
+                if total is None:
+                    result.rejects.append((page, line_no, text))
+                else:
+                    result.totals.append(BlockTotal(code, month, total, block_oi))
             continue
         if not _ROW_START.match(text):
             continue  # column headers, footers, page furniture

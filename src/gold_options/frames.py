@@ -116,7 +116,7 @@ OUTCOME_SCHEMA = (
 )
 OUTCOME_COLUMNS = [c.split()[0] for c in OUTCOME_SCHEMA.split(", ")]
 LEVEL_INPUTS = ["sd1_low", "sd1_high", "sd2_low", "sd2_high", "put_wall", "call_wall",
-                "max_pain", "gamma_flip"]  # fmt: skip
+                "max_pain", "gex"]  # fmt: skip
 
 
 def outcomes_frame(pdf):
