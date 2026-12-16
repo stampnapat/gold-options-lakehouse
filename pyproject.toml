@@ -2,7 +2,7 @@
 name = "gold-options-lakehouse"
 # Bump on every change to src/: jobs and the pipeline install the wheel by file name,
 # and serverless may keep an environment whose dependency path did not change.
-version = "0.6.0"
+version = "0.6.1"
 description = "COMEX gold daily-expiry options lakehouse on Databricks"
 requires-python = ">=3.11"
 dependencies = [
