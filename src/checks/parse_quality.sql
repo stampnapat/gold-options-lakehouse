@@ -1,5 +1,6 @@
 -- Runs after every pipeline refresh (job task check_parse_quality). Fails the job,
--- which sends the failure email, when the parser misread a bulletin. The pipeline's
+-- which sends the failure email, when the parser misread a bulletin. The email only
+-- says the run failed; the raise_error message below is in the task's run output. The pipeline's
 -- expectations on these tables only warn, so without this a miss would flow into
 -- the walls, max pain and GEX unnoticed.
 --   mismatched_blocks: a TOTAL line differs from the sum of the rows parsed under it
