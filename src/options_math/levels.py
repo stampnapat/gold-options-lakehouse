@@ -56,7 +56,11 @@ def sd_bands(forward: float, vol: float, years: float) -> dict[str, float]:
 
 
 def max_pain(strikes: list[Strike]) -> float | None:
-    """Settlement strike that minimizes what option holders are paid at expiry."""
+    """Settlement strike that minimizes what option holders are paid at expiry.
+
+    On a tie the lowest strike wins, whatever order the rows arrive in.
+    """
+    strikes = sorted(strikes, key=lambda s: s.strike)
     if not any(s.call_oi or s.put_oi for s in strikes):
         return None
 
@@ -70,7 +74,11 @@ def max_pain(strikes: list[Strike]) -> float | None:
 
 
 def walls(strikes: list[Strike], low: float, high: float, forward: float) -> dict:
-    """Largest call OI between forward and `high`, largest put OI between `low` and forward."""
+    """Largest call OI between forward and `high`, largest put OI between `low` and forward.
+
+    On a tie the strike nearer the forward wins, whatever order the rows arrive in.
+    """
+    strikes = sorted(strikes, key=lambda s: (abs(s.strike - forward), s.strike))
     calls = [s for s in strikes if forward <= s.strike <= high and s.call_oi]
     puts = [s for s in strikes if low <= s.strike <= forward and s.put_oi]
     call = max(calls, key=lambda s: s.call_oi, default=None)

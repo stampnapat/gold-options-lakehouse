@@ -5,13 +5,14 @@ import pytest
 
 from options_math import levels
 from options_math.backtest import evaluate
+from options_math.levels import Strike
 
 
 def test_settle_inside_bands_and_walls():
     out = evaluate(
         forward=4000, atm_vol=0.2, years=1 / 252, settle=4010,
         sd1_low=3950, sd1_high=4050, sd2_low=3900, sd2_high=4100,
-        put_wall=3975, call_wall=4025, max_pain=4000, gamma_flip=3990,
+        put_wall=3975, call_wall=4025, max_pain=4000, gex=1.0e6,
     )  # fmt: skip
     assert (out["in_1sd"], out["in_2sd"], out["inside_walls"]) == (True, True, True)
     assert out["move"] == 10
@@ -52,3 +53,26 @@ def test_calibrated_bands_hold_about_68_and_95_percent():
         hits2 += out["in_2sd"]
     assert hits1 / n == pytest.approx(0.683, abs=0.01)
     assert hits2 / n == pytest.approx(0.954, abs=0.01)
+
+
+def test_gamma_regime_is_the_sign_of_gex_not_the_side_of_the_flip():
+    # Calls below the forward and puts above: the flip sits under the forward,
+    # but dealer GEX at the forward is negative.
+    strikes = [Strike(3950, call_oi=100, call_iv=0.2), Strike(4050, put_oi=100, put_iv=0.2)]
+    years, forward = 5 / 252, 4010
+    assert levels.gamma_flip(strikes, forward, years, 0.2) < forward
+    gex = levels.gex_at(strikes, forward, years, 0.2)
+    out = evaluate(forward=forward, atm_vol=0.2, years=years, settle=4000, gex=gex)
+    assert gex < 0 and out["positive_gamma"] is False
+
+
+def test_gamma_regime_without_a_flip_still_has_a_sign():
+    out = evaluate(forward=4000, atm_vol=0.2, years=0.01, settle=4000, gex=7.1e6)
+    assert out["positive_gamma"] is True
+    assert evaluate(forward=4000, atm_vol=0.2, years=0.01, settle=4000)["positive_gamma"] is None
+
+
+def test_max_pain_tie_counts_for_the_forward():
+    out = evaluate(forward=4000, atm_vol=0.2, years=0.01, settle=4025, max_pain=4050)
+    assert out["max_pain_error"] == out["forward_error"] == 25
+    assert out["max_pain_closer"] is False
