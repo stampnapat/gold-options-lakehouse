@@ -14,6 +14,10 @@ resources:
       catalog_name: ${var.catalog}
       name: gold
       comment: SD bands, OI walls, max pain, GEX and playbook backtests
+    ops:
+      catalog_name: ${var.catalog}
+      name: ops
+      comment: Operational status, e.g. whether the daily bulletin was uploaded
 
   volumes:
     landing:
