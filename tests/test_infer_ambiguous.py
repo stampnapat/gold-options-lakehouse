@@ -42,3 +42,17 @@ def test_printed_zero_delta_is_treated_like_no_delta():
     )
     a, b = infer(_monthly() + [no_delta, zero_delta], TRADE_DATE)[-2:]
     assert (a.method, a.side) == (b.method, b.side) == ("moneyness", "P")
+
+
+def test_minimum_tick_wing_of_a_later_week_does_not_take_the_expiring_series():
+    # GMW MON expires on the trade date. Far out of the money, today's call settles
+    # at 0 and next week's trades at the 0.1 tick with no delta; both are within
+    # INTRINSIC_TOL of intrinsic, but only one row can be today's call.
+    from dataclasses import replace
+
+    wing = row("GMW MON", "NOV26", "C", 4600, date(2026, 11, 16))
+    expiring = replace(wing, settle=0.0, delta=None, open_interest=0)
+    next_week = replace(wing, settle=0.1, delta=None, open_interest=17)
+    a, b = infer(_monthly() + [next_week, expiring], TRADE_DATE)[-2:]
+    assert (b.method, b.side, b.expiry) == ("intrinsic", "C", TRADE_DATE)
+    assert (a.method, a.side, a.expiry) == ("moneyness", "C", None)

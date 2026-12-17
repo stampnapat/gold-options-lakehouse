@@ -186,8 +186,8 @@ def assign(hyps: dict[int, list[tuple]]) -> dict[int, tuple]:
     return {i: h for i, h in zip(rows, picks, strict=True) if h is not None}
 
 
-def _intrinsic_side(row, curve, expiry: date) -> str | None:
-    """An option settling at intrinsic on its last day: whichever side matches."""
+def _intrinsic_match(row, curve, expiry: date) -> tuple[str, float] | None:
+    """An option settling at intrinsic on its last day: the matching side and its gap."""
     forward = curve.get(cal.underlying_for(expiry))
     if forward is None or row.settle is None:
         return None
@@ -195,7 +195,30 @@ def _intrinsic_side(row, curve, expiry: date) -> str | None:
     if abs(gaps["C"] - gaps["P"]) <= INTRINSIC_TOL:
         return None  # at the money both sides settle near 0: the price can't tell them apart
     side = min(gaps, key=gaps.get)
-    return side if gaps[side] <= INTRINSIC_TOL else None
+    return (side, gaps[side]) if gaps[side] <= INTRINSIC_TOL else None
+
+
+def _intrinsic_side(row, curve, expiry: date) -> str | None:
+    match = _intrinsic_match(row, curve, expiry)
+    return match[0] if match else None
+
+
+def _intrinsic_claims(rows, idxs, chosen, curve, expiring) -> dict[int, str]:
+    """Side per row for the series expiring today, at most one row per side.
+
+    A far out-of-the-money option of a later week can trade at the minimum tick
+    (0.1) with no delta, which is within INTRINSIC_TOL of the 0 the expiring one
+    settles at. Both would then claim the same (side, expiry); the row closest to
+    intrinsic keeps it, and the other falls through to the later rules.
+    """
+    best: dict[str, tuple[float, int]] = {}
+    for i in idxs:
+        if i in chosen:
+            continue
+        match = _intrinsic_match(rows[i], curve, expiring)
+        if match and (match[0] not in best or (match[1], i) < best[match[0]]):
+            best[match[0]] = (match[1], i)
+    return {i: side for side, (_, i) in best.items()}
 
 
 def infer(rows, trade_date: date) -> list[Inference]:
@@ -269,20 +292,23 @@ def infer(rows, trade_date: date) -> list[Inference]:
                 for i in strike_idxs
             }
             chosen = assign(hyps)
+            claims = (
+                _intrinsic_claims(rows, strike_idxs, chosen, curve, expiring) if expiring else {}
+            )
             for i in strike_idxs:
                 result[i] = _resolve(
-                    rows[i], chosen.get(i), hyps[i], curve, live, expiring, expired_before
-                )
+                    rows[i], chosen.get(i), hyps[i], curve, live, expiring, claims.get(i),
+                    expired_before,
+                )  # fmt: skip
     return result  # type: ignore[return-value]
 
 
-def _resolve(row, chosen, hyps, curve, live, expiring, expired_before) -> Inference:
+def _resolve(row, chosen, hyps, curve, live, expiring, side, expired_before) -> Inference:
     if chosen:
         score, side, expiry, underlying, forward, sigma, d_err = chosen
         others = [h[0] for h in hyps if (h[1], h[2]) != (side, expiry)]
         margin = min(others) - score if others else None
         return Inference(side, expiry, underlying, forward, sigma, d_err, score, margin, "model")
-    side = _intrinsic_side(row, curve, expiring) if expiring else None
     if side:
         underlying = cal.underlying_for(expiring)
         return Inference(

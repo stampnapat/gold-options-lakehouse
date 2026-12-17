@@ -56,7 +56,13 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
    `databricks bundle run gold_options -t dev` is always safe too.
 4. The job then runs `src/checks/parse_quality.sql`, which fails the job (and sends
    the failure email) if a bulletin TOTAL differs from the rows parsed under it, a
-   gold line was rejected, or a PDF produced no rows at all. The email only says the
+   gold line was rejected, a PDF produced no rows at all, a PDF ingested in the last
+   two days has no printed delta, or silver holds two rows for the same series.
+   CME printed one bulletin without deltas (25 Nov 2026, PRELIMINARY): with no delta
+   the weekly sides, expiries and the forward can't be read, so that date has no
+   levels. The FINAL usually has them, and CME keeps only the latest bulletin online,
+   so the window is two days: long enough to download the FINAL, short enough that a
+   lost date doesn't fail every later run. The email only says the
    run failed; which check fired, with counts and what to do, is in the
    `check_parse_quality` task's run output. The pipeline's own
    expectations only warn, so this is what turns a dropped or misread row into an
