@@ -48,7 +48,12 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on every push and PR. A pus
   - A window past `macro_events.COVERED_UNTIL` gives NULL macro columns, never 0.
   - Extend both lists yearly. A CI test fails a quarter ahead as a reminder.
 - **Freshness.** `gold_options.freshness` (unit tested) decides which bulletin should be loaded. The scheduled job `gold_options_freshness` runs `src/checks/freshness.py` on serverless with the wheel and appends a status row to `ops.bulletin_freshness`. The SQL alert in `resources/alerts.yml` reads it and sends the email. A failed serverless task's email only says "Workload failed, see run output" (true for Python, SQL and notebook tasks alike), so a message meant for a person must go through an alert. The task keeps serverless auto optimization (one retry on failure): it fails only on a real error, and a retry can get past a transient one before the alert reads the row.
-- **Conventions.** Vol is annualized on business days / 252. SD bands are lognormal around the forward. GEX assumes dealers are long calls and short puts. Expectations in the pipeline are warn-level; the job task `check_parse_quality` (`src/checks/parse_quality.sql`) is the hard gate on parser quality.
+- **Bump `version` in `pyproject.toml` on every `src/` change.** Serverless installs the wheel by file name; an unchanged name can keep the old code.
+- **A change to inference or levels needs a full refresh** of `silver.option_series` and the gold views on dev (pipelines API `full_refresh_selection`); a normal update may not recompute existing rows with the new code.
+- **Merging to main deploys, and deploy deletes what main doesn't define.** A resource deployed to dev from a branch and not yet on main (an alert, a schema) is removed by the next main deploy. Run `databricks bundle plan -t dev` before merging when a branch was deployed.
+- **Local Databricks CLI must be at least CI's version** (`databricks/setup-cli` in `ci.yml`). An older CLI can't read the bundle state CI wrote, and `bundle plan` / `run` / `deploy` fail.
+- **The CI token needs the `alerts` scope** (and the bundle's other APIs). Keep it when rotating `DATABRICKS_TOKEN`, or the deploy fails with 403.
+- **Conventions.** Vol is annualized on business days / 252. SD bands are lognormal around the forward. GEX assumes dealers are long calls and short puts. Expectations in the pipeline are warn-level; the job task `check_parse_quality` (`src/checks/parse_quality.sql`) is the hard gate on parser quality. It also fails on a recently ingested PDF with no printed delta (inference needs delta) and on duplicate series in silver.
 
 ## Working style
 
