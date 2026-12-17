@@ -4,8 +4,8 @@ Point in time: the levels come from a bulletin published before the expiry, the
 outcome from the bulletin of the expiry date itself. Only settlement prices are
 available (no intraday highs and lows), so these are close-to-close questions:
 
-- Did the expiry settlement land inside the 1 SD / 2 SD band? For a well-priced
-  lognormal band that should happen about 68% / 95% of the time.
+- Did the expiry settlement land inside the 1 / 2 / 3 SD band? For a well-priced
+  lognormal band that should happen about 68.3% / 95.4% / 99.7% of the time.
 - Did it land between the put wall and the call wall?
 - Was max pain closer to the settlement than the forward (the naive forecast)?
 - How big was the move in SD units, split by gamma regime (positive dealer GEX at
@@ -29,6 +29,8 @@ def evaluate(
     sd1_high: float | None = None,
     sd2_low: float | None = None,
     sd2_high: float | None = None,
+    sd3_low: float | None = None,
+    sd3_high: float | None = None,
     put_wall: float | None = None,
     call_wall: float | None = None,
     max_pain: float | None = None,
@@ -48,6 +50,7 @@ def evaluate(
         "move_sd": move_sd,
         "in_1sd": between(sd1_low, sd1_high),
         "in_2sd": between(sd2_low, sd2_high),
+        "in_3sd": between(sd3_low, sd3_high),
         "inside_walls": between(put_wall, call_wall),
         "forward_error": forward_error,
         "max_pain_error": max_pain_error,

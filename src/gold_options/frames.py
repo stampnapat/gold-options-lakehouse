@@ -110,13 +110,13 @@ OUTCOME_SCHEMA = (
     "trade_date DATE, expiry DATE, expiry_rank INT, product_code STRING, underlying STRING, "
     "business_days_to_expiry INT, forward DOUBLE, atm_vol DOUBLE, max_pain DOUBLE, "
     "put_wall DOUBLE, call_wall DOUBLE, gamma_flip DOUBLE, settle DOUBLE, move DOUBLE, "
-    "move_sd DOUBLE, in_1sd BOOLEAN, in_2sd BOOLEAN, inside_walls BOOLEAN, "
+    "move_sd DOUBLE, in_1sd BOOLEAN, in_2sd BOOLEAN, in_3sd BOOLEAN, inside_walls BOOLEAN, "
     "forward_error DOUBLE, max_pain_error DOUBLE, max_pain_closer BOOLEAN, "
     "positive_gamma BOOLEAN, macro_event_count INT, macro_events STRING"
 )
 OUTCOME_COLUMNS = [c.split()[0] for c in OUTCOME_SCHEMA.split(", ")]
-LEVEL_INPUTS = ["sd1_low", "sd1_high", "sd2_low", "sd2_high", "put_wall", "call_wall",
-                "max_pain", "gex"]  # fmt: skip
+LEVEL_INPUTS = ["sd1_low", "sd1_high", "sd2_low", "sd2_high", "sd3_low", "sd3_high",
+                "put_wall", "call_wall", "max_pain", "gex"]  # fmt: skip
 
 
 def outcomes_frame(pdf):

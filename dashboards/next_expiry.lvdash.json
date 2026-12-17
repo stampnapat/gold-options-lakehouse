@@ -42,6 +42,29 @@
         "LATERAL VIEW stack(4, 'Forward', forward, 'Max pain', max_pain, '-1 SD', sd1_low, '+1 SD', sd1_high) s AS level, price\n",
         "WHERE expiry_rank = 1"
       ]
+    },
+    {
+      "name": "band_hits",
+      "displayName": "Backtest: settlement inside the SD bands",
+      "queryLines": [
+        "SELECT b.band, b.expected_pct, round(100 * avg(cast(b.hit AS DOUBLE)), 1) AS actual_pct,\n",
+        "       sum(cast(b.hit AS INT)) AS hits, count(b.hit) AS n\n",
+        "FROM gold.backtest_outcomes\n",
+        "LATERAL VIEW stack(3, '1 SD', 68.3, in_1sd, '2 SD', 95.4, in_2sd, '3 SD', 99.7, in_3sd) b AS band, expected_pct, hit\n",
+        "GROUP BY b.band, b.expected_pct\n",
+        "ORDER BY b.expected_pct"
+      ]
+    },
+    {
+      "name": "pair_moves",
+      "displayName": "Backtest: move to expiry in SD units",
+      "queryLines": [
+        "SELECT concat(date_format(trade_date, 'MM-dd'), ' > ', date_format(expiry, 'MM-dd')) AS pair,\n",
+        "       business_days_to_expiry, round(move_sd, 2) AS move_sd\n",
+        "FROM gold.backtest_outcomes\n",
+        "WHERE move_sd IS NOT NULL\n",
+        "ORDER BY trade_date, expiry"
+      ]
     }
   ],
   "pages": [
@@ -982,6 +1005,262 @@
           "position": {
             "x": 3,
             "y": 22,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "band_hits_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "band_hits",
+                  "fields": [
+                    {
+                      "name": "band",
+                      "expression": "`band`"
+                    },
+                    {
+                      "name": "expected_pct",
+                      "expression": "`expected_pct`"
+                    },
+                    {
+                      "name": "actual_pct",
+                      "expression": "`actual_pct`"
+                    },
+                    {
+                      "name": "hits",
+                      "expression": "`hits`"
+                    },
+                    {
+                      "name": "n",
+                      "expression": "`n`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100000,
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "band",
+                    "title": "Band",
+                    "displayName": "Band",
+                    "type": "string",
+                    "displayAs": "string"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100001,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "expected_pct",
+                    "title": "Calibrated %",
+                    "displayName": "Calibrated %",
+                    "type": "float",
+                    "displayAs": "number",
+                    "numberFormat": "0.0"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100002,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "actual_pct",
+                    "title": "Actual %",
+                    "displayName": "Actual %",
+                    "type": "float",
+                    "displayAs": "number",
+                    "numberFormat": "0.0"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100003,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "hits",
+                    "title": "Inside",
+                    "displayName": "Inside",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "numberFormat": "0"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100004,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "n",
+                    "title": "n",
+                    "displayName": "n",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "numberFormat": "0"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Backtest: settlement inside the SD band (n = pairs scored)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 27,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "pair_moves_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pair_moves",
+                  "fields": [
+                    {
+                      "name": "pair",
+                      "expression": "`pair`"
+                    },
+                    {
+                      "name": "move_sd",
+                      "expression": "`move_sd`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "pair",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "natural-order"
+                    }
+                  },
+                  "displayName": "Bulletin > expiry"
+                },
+                "y": {
+                  "fieldName": "move_sd",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Move (SD)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Backtest: forward to expiry settlement, in SD units"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 27,
             "width": 3,
             "height": 5
           }
