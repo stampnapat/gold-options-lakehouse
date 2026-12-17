@@ -6,7 +6,9 @@ strike-level tables, then computes the levels an options-flow trader watches:
 SD bands, open-interest walls, max pain and gamma exposure, and backtests how
 often price actually respects them.
 
-> Status: work in progress.
+> Status: running on Databricks Free Edition (dev) since Nov 2026, with 16 bulletins
+> loaded (9 Nov to 15 Dec 2026; 25 Nov has no levels, see step 4 of the daily routine). Bulletins
+> are added by hand each trade day.
 
 [docs/design-review.md](docs/design-review.md) walks through the failures a review found
 that would have left every refresh green, and how each fix was verified.
@@ -142,6 +144,14 @@ not the futures settlement, so that price is the forward implied by the expiry d
 own monthly options (the same median used for the forward curve). It is a modeled
 value from that day's option premiums, not a printed settlement. Results are split by
 days to expiry. A simulation test checks that a correctly priced band scores 68.3% / 95.4% / 99.7%.
+
+![Backtest widgets on the dev dashboard: band hit rates and each pair's move in SD units](docs/img/backtest.png)
+
+As of the 15 Dec 2026 bulletin, 97 pairs were scored. Settlements landed inside the
+1 SD band more often than a calibrated band would hold (73.2% vs 68.3%) and outside
+the 2 and 3 SD bands more often (88.7% vs 95.4%, 95.9% vs 99.7%). The pairs cover one
+month, and the bars show why that is thin evidence: pairs from nearby bulletins share
+most of their path, so the November sell-off shows up as one run of negative moves.
 
 A pair is scored only when the expiry date's bulletin gives a forward for the
 expiry's futures month. On the day a monthly option expires, that month's options
