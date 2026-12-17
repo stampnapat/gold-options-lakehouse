@@ -104,7 +104,7 @@ def test_outcomes_frame_matches_its_schema(levels_with_settle):
     assert list(out.columns) == names(OUTCOME_SCHEMA)
     row = out.iloc[0]
     assert row["move"] == pytest.approx(10.0)
-    assert bool(row["in_1sd"])
+    assert bool(row["in_1sd"]) and bool(row["in_3sd"])
     assert row["macro_event_count"] == 1  # CPI on 10 Nov is priced in (9 Nov, 11 Nov]
     assert row["macro_events"] == "CPI (Oct 2026)"
 

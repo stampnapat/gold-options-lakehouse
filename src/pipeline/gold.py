@@ -103,7 +103,10 @@ def backtest_outcomes():
 
 @dp.materialized_view(
     name=f"{CATALOG}.gold.backtest_summary",
-    comment="Hit rates by days to expiry. A calibrated band holds ~68% (1 SD) / ~95% (2 SD).",
+    comment=(
+        "Hit rates by days to expiry. A calibrated band holds ~68.3% (1 SD), ~95.4% (2 SD) "
+        "and ~99.7% (3 SD)."
+    ),
 )
 def backtest_summary():
     horizon = (
@@ -124,6 +127,7 @@ def backtest_summary():
             F.count("*").alias("n"),
             pct("in_1sd").alias("pct_in_1sd"),
             pct("in_2sd").alias("pct_in_2sd"),
+            pct("in_3sd").alias("pct_in_3sd"),
             pct("inside_walls").alias("pct_inside_walls"),
             pct("max_pain_closer").alias("pct_max_pain_closer_than_forward"),
             F.round(F.avg("forward_error"), 1).alias("avg_forward_error"),

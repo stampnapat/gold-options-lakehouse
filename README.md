@@ -75,8 +75,12 @@ Databricks Asset Bundles, Python with `pdfplumber`, pytest, GitHub Actions.
 `dashboards/next_expiry.lvdash.json` is a Databricks AI/BI dashboard deployed by the
 bundle (`resources/dashboard.yml`): headline levels for the next expiry, open
 interest and volume by strike (calls blue, puts orange, within 3 SD), levels for
-the next ten expiries, the ATM vol term structure, and the next-expiry levels over
-time. Queries reference `schema.table` only; `dataset_catalog` points them at the
+the next ten expiries, the ATM vol term structure, the next-expiry levels over
+time, and the backtest: how often the expiry settlement landed inside the 1 / 2 / 3
+SD band against the share a calibrated band would hold (68.3 / 95.4 / 99.7%), and
+each scored pair's move in SD units. The hit-rate table shows *n*, the number of
+pairs scored; pairs from bulletins a few days apart share most of their path to
+expiry, so they are not independent, and a small *n* says little about calibration. Queries reference `schema.table` only; `dataset_catalog` points them at the
 target's catalog.
 
 The history chart joins bulletin dates with straight lines, so a missed download
@@ -120,7 +124,7 @@ flowchart LR
 | `gold.strike_profile` | calls and puts side by side per strike for every live expiry |
 | `gold.expiry_levels` | per trade date and expiry: forward, ATM vol, 1-3 SD bands, put/call walls inside 2 SD, max pain, GEX, gamma flip; `expiry_rank = 1` is the next day's daily option |
 | `gold.backtest_outcomes` | levels from a bulletin before expiry vs. the futures settlement on the expiry date (point in time) |
-| `gold.backtest_summary` | hit rates by days to expiry: inside 1/2 SD, inside the walls, max pain vs. forward, move size by gamma regime and with / without a macro release |
+| `gold.backtest_summary` | hit rates by days to expiry: inside 1/2/3 SD, inside the walls, max pain vs. forward, move size by gamma regime and with / without a macro release |
 | `gold.macro_events` | FOMC, CPI, jobs report and PCE release dates and the first settlement each one reaches |
 
 ### Backtest
@@ -131,7 +135,7 @@ bulletin, so nothing from the future leaks in. Section 64 prints option settleme
 not the futures settlement, so that price is the forward implied by the expiry date's
 own monthly options (the same median used for the forward curve). It is a modeled
 value from that day's option premiums, not a printed settlement. Results are split by
-days to expiry. A simulation test checks that a correctly priced band scores 68% / 95%.
+days to expiry. A simulation test checks that a correctly priced band scores 68.3% / 95.4% / 99.7%.
 
 A pair is scored only when the expiry date's bulletin gives a forward for the
 expiry's futures month. On the day a monthly option expires, that month's options
