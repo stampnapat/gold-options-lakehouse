@@ -13,9 +13,11 @@ from gold_options.frames import (
     LEVELS_SCHEMA,
     OUTCOME_SCHEMA,
     PREREGISTERED_SCHEMA,
+    ZONES_SCHEMA,
     levels_frame,
     outcomes_frame,
     preregistered_frame,
+    zones_frame,
 )
 
 CATALOG = spark.conf.get("catalog")  # noqa: F821
@@ -70,6 +72,27 @@ def expiry_levels_view():
         spark.read.table(f"{CATALOG}.gold.strike_profile")  # noqa: F821
         .groupBy("trade_date", "expiry")
         .applyInPandas(levels_frame, LEVELS_SCHEMA)
+    )
+
+
+@dp.materialized_view(
+    name=f"{CATALOG}.gold.oi_zones",
+    comment=(
+        "Open interest and its daily change, bucketed into 25 USD/oz zones per expiry. "
+        "Separates where OI sits (rank_by_oi) from where it grows (rank_by_oi_chg)."
+    ),
+    cluster_by=["trade_date", "expiry"],
+)
+def oi_zones_view():
+    forwards = spark.read.table(f"{CATALOG}.gold.expiry_levels").select(  # noqa: F821
+        "trade_date", "expiry", "forward"
+    )
+    return (
+        spark.read.table(f"{CATALOG}.gold.strike_profile")  # noqa: F821
+        .drop("forward")
+        .join(forwards, ["trade_date", "expiry"], "left")
+        .groupBy("trade_date", "expiry")
+        .applyInPandas(zones_frame, ZONES_SCHEMA)
     )
 
 

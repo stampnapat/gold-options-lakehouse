@@ -13,6 +13,7 @@ from cme_bulletin.calendar import business_days_between
 from cme_bulletin.infer import infer
 from cme_bulletin.section64 import OptionRow
 from options_math.levels import Strike, expiry_levels
+from options_math.zones import ZoneStrike, oi_zones
 
 # ------------------------------------------------------------------ bronze ----
 # bronze.py builds its frames from these with pd.DataFrame(columns=...), which drops a
@@ -102,6 +103,49 @@ def levels_frame(pdf):
     if first["forward"] is not None and pd.notna(first["forward"]):
         out |= expiry_levels(strikes, float(first["forward"]), days / 252)
     return pd.DataFrame([out]).reindex(columns=LEVEL_COLUMNS)
+
+
+ZONES_SCHEMA = (
+    "trade_date DATE, expiry DATE, expiry_rank INT, product_code STRING, "
+    "zone_center DOUBLE, zone_low DOUBLE, zone_high DOUBLE, "
+    "call_oi INT, put_oi INT, total_oi INT, "
+    "call_oi_chg INT, put_oi_chg INT, total_oi_chg INT, prior_oi INT, pct_chg DOUBLE, "
+    "share_of_expiry_oi DOUBLE, rank_by_oi INT, rank_by_oi_chg INT, "
+    "distance_to_forward DOUBLE"
+)
+ZONE_COLUMNS = [c.split()[0] for c in ZONES_SCHEMA.split(", ")]
+
+
+def _opt_int(value):
+    """pandas hands over numpy scalars; keep None as None instead of casting it."""
+    return None if value is None else int(value)
+
+
+def zones_frame(pdf):
+    """applyInPandas over one (trade_date, expiry): OI bucketed into price zones."""
+    import pandas as pd
+
+    first = pdf.iloc[0]
+    clean = pdf.astype(object).where(pdf.notna(), None)
+    strikes = [
+        ZoneStrike(
+            float(r["strike"]),
+            _opt_int(r["call_oi"]),
+            _opt_int(r["put_oi"]),
+            _opt_int(r["call_oi_chg"]),
+            _opt_int(r["put_oi_chg"]),
+        )
+        for r in clean.to_dict("records")
+    ]
+    forward = first["forward"]
+    forward = float(forward) if forward is not None and pd.notna(forward) else None
+    keys = {
+        "trade_date": first["trade_date"],
+        "expiry": first["expiry"],
+        "expiry_rank": int(first["expiry_rank"]),
+        "product_code": first["product_code"],
+    }
+    return pd.DataFrame([keys | z for z in oi_zones(strikes, forward)], columns=ZONE_COLUMNS)
 
 
 # ---------------------------------------------------------------- backtest ----

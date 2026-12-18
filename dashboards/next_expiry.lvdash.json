@@ -65,6 +65,20 @@
         "WHERE move_sd IS NOT NULL\n",
         "ORDER BY trade_date, expiry"
       ]
+    },
+    {
+      "name": "next_zones",
+      "displayName": "Next expiry OI zones",
+      "queryLines": [
+        "SELECT z.zone_center, z.total_oi, z.total_oi_chg,\n",
+        "       round(100 * z.share_of_expiry_oi, 1) AS share_pct,\n",
+        "       z.rank_by_oi, z.rank_by_oi_chg, z.distance_to_forward\n",
+        "FROM gold.oi_zones z\n",
+        "JOIN gold.expiry_levels l USING (trade_date, expiry)\n",
+        "WHERE z.trade_date = (SELECT max(trade_date) FROM gold.oi_zones) AND z.expiry_rank = 1\n",
+        "  AND z.zone_center BETWEEN l.sd3_low AND l.sd3_high\n",
+        "ORDER BY z.zone_center"
+      ]
     }
   ],
   "pages": [
@@ -1263,6 +1277,266 @@
             "y": 27,
             "width": 3,
             "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "zone_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "next_zones",
+                  "fields": [
+                    {
+                      "name": "zone_center",
+                      "expression": "`zone_center`"
+                    },
+                    {
+                      "name": "total_oi",
+                      "expression": "`total_oi`"
+                    },
+                    {
+                      "name": "total_oi_chg",
+                      "expression": "`total_oi_chg`"
+                    },
+                    {
+                      "name": "share_pct",
+                      "expression": "`share_pct`"
+                    },
+                    {
+                      "name": "rank_by_oi",
+                      "expression": "`rank_by_oi`"
+                    },
+                    {
+                      "name": "rank_by_oi_chg",
+                      "expression": "`rank_by_oi_chg`"
+                    },
+                    {
+                      "name": "distance_to_forward",
+                      "expression": "`distance_to_forward`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100000,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "zone_center",
+                    "title": "Zone",
+                    "displayName": "Zone",
+                    "type": "float",
+                    "displayAs": "number",
+                    "numberFormat": "0"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100001,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "total_oi",
+                    "title": "Total OI",
+                    "displayName": "Total OI",
+                    "type": "integer",
+                    "displayAs": "number"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100002,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "total_oi_chg",
+                    "title": "OI chg",
+                    "displayName": "OI chg",
+                    "type": "integer",
+                    "displayAs": "number"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100003,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "share_pct",
+                    "title": "Share %",
+                    "displayName": "Share %",
+                    "type": "float",
+                    "displayAs": "number",
+                    "numberFormat": "0.0"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100004,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "rank_by_oi",
+                    "title": "Rank OI",
+                    "displayName": "Rank OI",
+                    "type": "integer",
+                    "displayAs": "number"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100005,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "rank_by_oi_chg",
+                    "title": "Rank chg",
+                    "displayName": "Rank chg",
+                    "type": "integer",
+                    "displayAs": "number"
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "visible": true,
+                    "order": 100006,
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "distance_to_forward",
+                    "title": "Dist to fwd",
+                    "displayName": "Dist to fwd",
+                    "type": "float",
+                    "displayAs": "number",
+                    "numberFormat": "0"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "OI zones around the forward (next expiry)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 6,
+            "height": 6
           }
         }
       ],
