@@ -7,15 +7,16 @@ columns instead of two eyeball passes over the strikes.
 
 Conventions
 - Zone `c` covers `c - w/2 <= K < c + w/2`, with `c` a multiple of the width `w`
-  (25 USD/oz by default, the COMEX gold daily-option strike step). The lower edge
+  (25 USD/oz by default; near the money the daily options list a strike every 5,
+  so a zone usually holds several strikes). The lower edge
   is included and the upper excluded, so a strike sitting on a boundary falls in
   the higher zone.
 - Only zones holding at least one strike come back, ordered by `zone_center`.
 - Missing open interest counts as 0. A missing change in OI does not: a zone whose
   every change value is missing gets `total_oi_chg = None` rather than an invented
   0. When part of a zone reports a change, the known values are summed and the
-  missing ones count as 0, because the bulletin prints no change for a strike that
-  did not trade while its open interest carries over unchanged.
+  missing ones count as 0. (The Section 64 parser already turns UNCH and "----"
+  into 0, so from the pipeline a missing change only comes from upstream gaps.)
 - Ranks are 1-based over the whole expiry, 1 = largest. Ties break on the lower
   `zone_center`, so the ranking does not depend on row order. Zones with an
   unknown change rank after every zone with a known one.
@@ -27,7 +28,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-DEFAULT_WIDTH = 25.0  # USD/oz: the COMEX gold daily-option strike step
+DEFAULT_WIDTH = 25.0  # USD/oz
 
 
 @dataclass(frozen=True)
