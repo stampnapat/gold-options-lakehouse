@@ -17,9 +17,13 @@ from gold_options.frames import (
     LEVELS_SCHEMA,
     OUT_SCHEMA,
     OUTCOME_SCHEMA,
+    PREREGISTERED_SCHEMA,
+    ZONES_SCHEMA,
     infer_bulletin,
     levels_frame,
     outcomes_frame,
+    preregistered_frame,
+    zones_frame,
 )
 
 
@@ -92,6 +96,40 @@ def test_levels_frame_without_a_forward_returns_the_row_with_empty_levels():
     assert out.iloc[0][["sd1_low", "max_pain", "gex"]].isna().all()
 
 
+def zones_input(forward: float | None = 4000.0) -> pd.DataFrame:
+    """strike_profile joined to the forward, as the oi_zones view hands it over."""
+    pdf = strike_profile_frame(forward)
+    return pdf.assign(
+        call_oi_chg=[5 if k % 100 == 0 else None for k in pdf["strike"]],
+        put_oi_chg=[3 if k % 50 == 0 else None for k in pdf["strike"]],
+    )
+
+
+def test_zones_frame_matches_its_schema():
+    out = zones_frame(zones_input())
+
+    assert list(out.columns) == names(ZONES_SCHEMA)
+    assert out["share_of_expiry_oi"].sum() == pytest.approx(1.0)
+    assert sorted(out["rank_by_oi"]) == list(range(1, len(out) + 1))
+    assert (out["zone_center"].diff().dropna() == 25.0).all()  # ordered, one per strike
+
+
+def test_zones_frame_keeps_an_all_null_change_null():
+    """A NaN column from Spark must not become a zone-wide change of 0."""
+    out = zones_frame(zones_input().assign(call_oi_chg=None, put_oi_chg=None))
+
+    assert out["total_oi_chg"].isna().all()
+    assert out["pct_chg"].isna().all()
+
+
+def test_zones_frame_without_a_forward_still_returns_the_zones():
+    out = zones_frame(zones_input(forward=None))
+
+    assert list(out.columns) == names(ZONES_SCHEMA)
+    assert out["distance_to_forward"].isna().all()
+    assert out["total_oi"].sum() > 0
+
+
 @pytest.fixture
 def levels_with_settle() -> pd.DataFrame:
     levels = levels_frame(strike_profile_frame())
@@ -148,3 +186,39 @@ def test_happy_path_fills_every_schema_column():
     assert [c for c in levels.columns if levels[c].isna().all()] == []
     outcomes = outcomes_frame(levels.assign(settle=4010.0))
     assert [c for c in outcomes.columns if outcomes[c].isna().all()] == []
+    zones = zones_frame(zones_input())
+    assert [c for c in zones.columns if zones[c].isna().all()] == []
+
+
+def scored_pairs() -> pd.DataFrame:
+    """gold.backtest_outcomes rows covering both periods and both gamma regimes."""
+    one = outcomes_frame(levels_frame(strike_profile_frame()).assign(settle=4010.0))
+    return pd.concat(
+        [
+            one,
+            one.assign(expiry=date(2027, 1, 5)),  # holdout
+            one.assign(expiry_rank=2, positive_gamma=False, move_sd=2.0),
+            one.assign(expiry=date(2027, 1, 5), positive_gamma=False, move_sd=2.0),
+        ],
+        ignore_index=True,
+    )
+
+
+def test_preregistered_frame_matches_its_schema():
+    out = preregistered_frame(scored_pairs())
+
+    assert list(out.columns) == names(PREREGISTERED_SCHEMA)
+    # Every column carries a value somewhere: hits only on the rate rows, mean_value
+    # only on the H3 rows, so an empty one would mean a cell nothing computes.
+    assert [c for c in out.columns if out[c].isna().all()] == []
+    assert len(out) == 28  # 7 metrics x 2 periods x 2 subsets
+
+
+def test_preregistered_frame_splits_the_periods_it_is_given():
+    out = preregistered_frame(scored_pairs())
+    rank_1 = out[(out["metric"] == "in_1sd") & (out["subset"] == "rank_1")]
+
+    assert dict(zip(rank_1["period"], rank_1["n"], strict=True)) == {
+        "development": 1,
+        "holdout": 2,
+    }

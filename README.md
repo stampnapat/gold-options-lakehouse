@@ -86,7 +86,10 @@ interest and volume by strike (calls blue, puts orange, within 3 SD), levels for
 the next ten expiries, the ATM vol term structure, the next-expiry levels over
 time, and the backtest: how often the expiry settlement landed inside the 1 / 2 / 3
 SD band against the share a calibrated band would hold (68.3 / 95.4 / 99.7%), and
-each scored pair's move in SD units. The hit-rate table shows *n*, the number of
+each scored pair's move in SD units. A table of the OI zones within 3 SD of the
+forward ranks them by open interest and separately by change in open interest, because
+the largest zone and the fastest growing one are different questions and a single strike
+is too noisy to answer either. The hit-rate table shows *n*, the number of
 pairs scored; pairs from bulletins a few days apart share most of their path to
 expiry, so they are not independent, and a small *n* says little about calibration. Queries reference `schema.table` only; `dataset_catalog` points them at the
 target's catalog.
@@ -131,8 +134,10 @@ flowchart LR
 | `silver.option_series` | one row per series (side, expiry, strike) per trade date, FINAL bulletin preferred |
 | `gold.strike_profile` | calls and puts side by side per strike for every live expiry |
 | `gold.expiry_levels` | per trade date and expiry: forward, ATM vol, 1-3 SD bands, put/call walls inside 2 SD, max pain, GEX, gamma flip; `expiry_rank = 1` is the next day's daily option |
+| `gold.oi_zones` | open interest and its daily change bucketed into 25 USD/oz zones per trade date and expiry, with each zone's share of the expiry's OI, its rank by OI and by change in OI, and its distance to the forward |
 | `gold.backtest_outcomes` | levels from a bulletin before expiry vs. the futures settlement on the expiry date (point in time) |
 | `gold.backtest_summary` | hit rates by days to expiry: inside 1/2/3 SD, inside the walls, max pain vs. forward, move size by gamma regime and with / without a macro release |
+| `gold.backtest_preregistered` | the pre-registered hypotheses scored per period (development / holdout) and subset (`rank_1` / `all_pairs`): n, hits or mean, the rate and how many pairs were excluded |
 | `gold.macro_events` | FOMC, CPI, jobs report and PCE release dates and the first settlement each one reaches |
 
 ### Backtest
@@ -152,6 +157,17 @@ As of the 15 Dec 2026 bulletin, 97 pairs were scored. Settlements landed inside 
 the 2 and 3 SD bands more often (88.7% vs 95.4%, 95.9% vs 99.7%). The pairs cover one
 month, and the bars show why that is thin evidence: pairs from nearby bulletins share
 most of their path, so the November sell-off shows up as one run of negative moves.
+
+**Pre-registered tests.** The four questions (band calibration, max pain vs. forward,
+move size by gamma regime, containment between the OI walls) were frozen on 18 Dec
+2026, before any 2027 data existed: the metric, the denominator, the tie rules and what
+would count as support are written down in [docs/pre-registered-tests.md](docs/pre-registered-tests.md).
+Pairs split by expiry date into development (`expiry <= 2026-12-31`, where the rules
+were written) and holdout (`expiry >= 2027-01-01`, where they are read), and the
+primary subset is `expiry_rank = 1` because pairs from nearby bulletins overlap.
+`gold.backtest_preregistered` publishes the counts per hypothesis, period and subset,
+with the denominator and the number of pairs excluded for a NULL metric beside every
+rate. The numbers in the paragraph above are development-period and exploratory.
 
 A pair is scored only when the expiry date's bulletin gives a forward for the
 expiry's futures month. On the day a monthly option expires, that month's options
@@ -215,7 +231,8 @@ the second run.
 materialized view whose source tables did not change is otherwise left as it was:
 
     databricks bundle run gold_options -t dev --full-refresh \
-      gold_options_dev.silver.option_series,gold_options_dev.gold.strike_profile,gold_options_dev.gold.expiry_levels
+      gold_options_dev.silver.option_series,gold_options_dev.gold.strike_profile,gold_options_dev.gold.expiry_levels,\
+      gold_options_dev.gold.oi_zones,gold_options_dev.gold.backtest_outcomes,gold_options_dev.gold.backtest_summary,gold_options_dev.gold.backtest_preregistered
 
 ### Inferring side and expiry
 

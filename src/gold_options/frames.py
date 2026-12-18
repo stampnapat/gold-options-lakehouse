@@ -13,6 +13,7 @@ from cme_bulletin.calendar import business_days_between
 from cme_bulletin.infer import infer
 from cme_bulletin.section64 import OptionRow
 from options_math.levels import Strike, expiry_levels
+from options_math.zones import ZoneStrike, oi_zones
 
 # ------------------------------------------------------------------ bronze ----
 # bronze.py builds its frames from these with pd.DataFrame(columns=...), which drops a
@@ -104,6 +105,49 @@ def levels_frame(pdf):
     return pd.DataFrame([out]).reindex(columns=LEVEL_COLUMNS)
 
 
+ZONES_SCHEMA = (
+    "trade_date DATE, expiry DATE, expiry_rank INT, product_code STRING, "
+    "zone_center DOUBLE, zone_low DOUBLE, zone_high DOUBLE, "
+    "call_oi INT, put_oi INT, total_oi INT, "
+    "call_oi_chg INT, put_oi_chg INT, total_oi_chg INT, prior_oi INT, pct_chg DOUBLE, "
+    "share_of_expiry_oi DOUBLE, rank_by_oi INT, rank_by_oi_chg INT, "
+    "distance_to_forward DOUBLE"
+)
+ZONE_COLUMNS = [c.split()[0] for c in ZONES_SCHEMA.split(", ")]
+
+
+def _opt_int(value):
+    """pandas hands over numpy scalars; keep None as None instead of casting it."""
+    return None if value is None else int(value)
+
+
+def zones_frame(pdf):
+    """applyInPandas over one (trade_date, expiry): OI bucketed into price zones."""
+    import pandas as pd
+
+    first = pdf.iloc[0]
+    clean = pdf.astype(object).where(pdf.notna(), None)
+    strikes = [
+        ZoneStrike(
+            float(r["strike"]),
+            _opt_int(r["call_oi"]),
+            _opt_int(r["put_oi"]),
+            _opt_int(r["call_oi_chg"]),
+            _opt_int(r["put_oi_chg"]),
+        )
+        for r in clean.to_dict("records")
+    ]
+    forward = first["forward"]
+    forward = float(forward) if forward is not None and pd.notna(forward) else None
+    keys = {
+        "trade_date": first["trade_date"],
+        "expiry": first["expiry"],
+        "expiry_rank": int(first["expiry_rank"]),
+        "product_code": first["product_code"],
+    }
+    return pd.DataFrame([keys | z for z in oi_zones(strikes, forward)], columns=ZONE_COLUMNS)
+
+
 # ---------------------------------------------------------------- backtest ----
 
 OUTCOME_SCHEMA = (
@@ -141,3 +185,28 @@ def outcomes_frame(pdf):
         news = macro_columns(events_in_window(r["trade_date"], r["expiry"]))
         rows.append(r | scored | news)
     return pd.DataFrame(rows).reindex(columns=OUTCOME_COLUMNS)
+
+
+# ------------------------------------------------------ pre-registered tests ----
+
+PREREGISTERED_SCHEMA = (
+    "hypothesis STRING, metric STRING, statistic STRING, baseline DOUBLE, "
+    "period STRING, subset STRING, n INT, hits INT, rate DOUBLE, mean_value DOUBLE, "
+    "n_excluded INT"
+)
+PREREGISTERED_COLUMNS = [c.split()[0] for c in PREREGISTERED_SCHEMA.split(", ")]
+
+
+def preregistered_frame(pdf):
+    """applyInPandas over every scored pair at once: the pre-registered counts.
+
+    One group, not one per trade date: each cell counts pairs across the whole
+    period, and there are only a few hundred of them.
+    """
+    import pandas as pd
+
+    from options_math.preregistered import preregistered_rows
+
+    clean = pdf.astype(object).where(pdf.notna(), None)
+    rows = preregistered_rows(clean.to_dict("records"))
+    return pd.DataFrame(rows).reindex(columns=PREREGISTERED_COLUMNS)
