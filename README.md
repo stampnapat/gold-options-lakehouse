@@ -86,7 +86,10 @@ interest and volume by strike (calls blue, puts orange, within 3 SD), levels for
 the next ten expiries, the ATM vol term structure, the next-expiry levels over
 time, and the backtest: how often the expiry settlement landed inside the 1 / 2 / 3
 SD band against the share a calibrated band would hold (68.3 / 95.4 / 99.7%), and
-each scored pair's move in SD units. The hit-rate table shows *n*, the number of
+each scored pair's move in SD units. A table of the OI zones within 3 SD of the
+forward ranks them by open interest and separately by change in open interest, because
+the largest zone and the fastest growing one are different questions and a single strike
+is too noisy to answer either. The hit-rate table shows *n*, the number of
 pairs scored; pairs from bulletins a few days apart share most of their path to
 expiry, so they are not independent, and a small *n* says little about calibration. Queries reference `schema.table` only; `dataset_catalog` points them at the
 target's catalog.
@@ -131,6 +134,7 @@ flowchart LR
 | `silver.option_series` | one row per series (side, expiry, strike) per trade date, FINAL bulletin preferred |
 | `gold.strike_profile` | calls and puts side by side per strike for every live expiry |
 | `gold.expiry_levels` | per trade date and expiry: forward, ATM vol, 1-3 SD bands, put/call walls inside 2 SD, max pain, GEX, gamma flip; `expiry_rank = 1` is the next day's daily option |
+| `gold.oi_zones` | open interest and its daily change bucketed into 25 USD/oz zones per trade date and expiry, with each zone's share of the expiry's OI, its rank by OI and by change in OI, and its distance to the forward |
 | `gold.backtest_outcomes` | levels from a bulletin before expiry vs. the futures settlement on the expiry date (point in time) |
 | `gold.backtest_summary` | hit rates by days to expiry: inside 1/2/3 SD, inside the walls, max pain vs. forward, move size by gamma regime and with / without a macro release |
 | `gold.macro_events` | FOMC, CPI, jobs report and PCE release dates and the first settlement each one reaches |
