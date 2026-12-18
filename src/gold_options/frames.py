@@ -141,3 +141,28 @@ def outcomes_frame(pdf):
         news = macro_columns(events_in_window(r["trade_date"], r["expiry"]))
         rows.append(r | scored | news)
     return pd.DataFrame(rows).reindex(columns=OUTCOME_COLUMNS)
+
+
+# ------------------------------------------------------ pre-registered tests ----
+
+PREREGISTERED_SCHEMA = (
+    "hypothesis STRING, metric STRING, statistic STRING, baseline DOUBLE, "
+    "period STRING, subset STRING, n INT, hits INT, rate DOUBLE, mean_value DOUBLE, "
+    "n_excluded INT"
+)
+PREREGISTERED_COLUMNS = [c.split()[0] for c in PREREGISTERED_SCHEMA.split(", ")]
+
+
+def preregistered_frame(pdf):
+    """applyInPandas over every scored pair at once: the pre-registered counts.
+
+    One group, not one per trade date: each cell counts pairs across the whole
+    period, and there are only a few hundred of them.
+    """
+    import pandas as pd
+
+    from options_math.preregistered import preregistered_rows
+
+    clean = pdf.astype(object).where(pdf.notna(), None)
+    rows = preregistered_rows(clean.to_dict("records"))
+    return pd.DataFrame(rows).reindex(columns=PREREGISTERED_COLUMNS)

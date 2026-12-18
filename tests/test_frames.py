@@ -17,9 +17,11 @@ from gold_options.frames import (
     LEVELS_SCHEMA,
     OUT_SCHEMA,
     OUTCOME_SCHEMA,
+    PREREGISTERED_SCHEMA,
     infer_bulletin,
     levels_frame,
     outcomes_frame,
+    preregistered_frame,
 )
 
 
@@ -148,3 +150,37 @@ def test_happy_path_fills_every_schema_column():
     assert [c for c in levels.columns if levels[c].isna().all()] == []
     outcomes = outcomes_frame(levels.assign(settle=4010.0))
     assert [c for c in outcomes.columns if outcomes[c].isna().all()] == []
+
+
+def scored_pairs() -> pd.DataFrame:
+    """gold.backtest_outcomes rows covering both periods and both gamma regimes."""
+    one = outcomes_frame(levels_frame(strike_profile_frame()).assign(settle=4010.0))
+    return pd.concat(
+        [
+            one,
+            one.assign(expiry=date(2027, 1, 5)),  # holdout
+            one.assign(expiry_rank=2, positive_gamma=False, move_sd=2.0),
+            one.assign(expiry=date(2027, 1, 5), positive_gamma=False, move_sd=2.0),
+        ],
+        ignore_index=True,
+    )
+
+
+def test_preregistered_frame_matches_its_schema():
+    out = preregistered_frame(scored_pairs())
+
+    assert list(out.columns) == names(PREREGISTERED_SCHEMA)
+    # Every column carries a value somewhere: hits only on the rate rows, mean_value
+    # only on the H3 rows, so an empty one would mean a cell nothing computes.
+    assert [c for c in out.columns if out[c].isna().all()] == []
+    assert len(out) == 28  # 7 metrics x 2 periods x 2 subsets
+
+
+def test_preregistered_frame_splits_the_periods_it_is_given():
+    out = preregistered_frame(scored_pairs())
+    rank_1 = out[(out["metric"] == "in_1sd") & (out["subset"] == "rank_1")]
+
+    assert dict(zip(rank_1["period"], rank_1["n"], strict=True)) == {
+        "development": 1,
+        "holdout": 2,
+    }

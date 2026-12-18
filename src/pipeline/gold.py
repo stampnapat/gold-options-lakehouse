@@ -9,7 +9,14 @@ from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 from cme_bulletin.macro_events import EVENTS
-from gold_options.frames import LEVELS_SCHEMA, OUTCOME_SCHEMA, levels_frame, outcomes_frame
+from gold_options.frames import (
+    LEVELS_SCHEMA,
+    OUTCOME_SCHEMA,
+    PREREGISTERED_SCHEMA,
+    levels_frame,
+    outcomes_frame,
+    preregistered_frame,
+)
 
 CATALOG = spark.conf.get("catalog")  # noqa: F821
 
@@ -148,6 +155,23 @@ def backtest_summary():
                 "avg_abs_move_sd_no_macro_event"
             ),
         )
+    )
+
+
+@dp.materialized_view(
+    name=f"{CATALOG}.gold.backtest_preregistered",
+    comment=(
+        "The hypotheses pre-registered in docs/pre-registered-tests.md, scored per period "
+        "(development: expiry <= 2026-12-31, holdout: expiry >= 2027-01-01) and subset "
+        "(rank_1 primary, all_pairs secondary): n, hits or mean, rate, pairs excluded."
+    ),
+)
+def backtest_preregistered():
+    return (
+        spark.read.table(f"{CATALOG}.gold.backtest_outcomes")  # noqa: F821
+        # One group: every cell counts pairs across a whole period.
+        .groupBy(F.lit(1).alias("all"))
+        .applyInPandas(preregistered_frame, PREREGISTERED_SCHEMA)
     )
 
 

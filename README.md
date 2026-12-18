@@ -133,6 +133,7 @@ flowchart LR
 | `gold.expiry_levels` | per trade date and expiry: forward, ATM vol, 1-3 SD bands, put/call walls inside 2 SD, max pain, GEX, gamma flip; `expiry_rank = 1` is the next day's daily option |
 | `gold.backtest_outcomes` | levels from a bulletin before expiry vs. the futures settlement on the expiry date (point in time) |
 | `gold.backtest_summary` | hit rates by days to expiry: inside 1/2/3 SD, inside the walls, max pain vs. forward, move size by gamma regime and with / without a macro release |
+| `gold.backtest_preregistered` | the pre-registered hypotheses scored per period (development / holdout) and subset (`rank_1` / `all_pairs`): n, hits or mean, the rate and how many pairs were excluded |
 | `gold.macro_events` | FOMC, CPI, jobs report and PCE release dates and the first settlement each one reaches |
 
 ### Backtest
@@ -152,6 +153,17 @@ As of the 15 Dec 2026 bulletin, 97 pairs were scored. Settlements landed inside 
 the 2 and 3 SD bands more often (88.7% vs 95.4%, 95.9% vs 99.7%). The pairs cover one
 month, and the bars show why that is thin evidence: pairs from nearby bulletins share
 most of their path, so the November sell-off shows up as one run of negative moves.
+
+**Pre-registered tests.** The four questions (band calibration, max pain vs. forward,
+move size by gamma regime, containment between the OI walls) were frozen on 18 Dec
+2026, before any 2027 data existed: the metric, the denominator, the tie rules and what
+would count as support are written down in [docs/pre-registered-tests.md](docs/pre-registered-tests.md).
+Pairs split by expiry date into development (`expiry <= 2026-12-31`, where the rules
+were written) and holdout (`expiry >= 2027-01-01`, where they are read), and the
+primary subset is `expiry_rank = 1` because pairs from nearby bulletins overlap.
+`gold.backtest_preregistered` publishes the counts per hypothesis, period and subset,
+with the denominator and the number of pairs excluded for a NULL metric beside every
+rate. The numbers in the paragraph above are development-period and exploratory.
 
 A pair is scored only when the expiry date's bulletin gives a forward for the
 expiry's futures month. On the day a monthly option expires, that month's options
